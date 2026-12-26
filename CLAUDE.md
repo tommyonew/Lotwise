@@ -18,8 +18,8 @@ If you were started with a brief that names one slice, you are a slice agent. Go
 
 ## Main session: the loop
 
-1. Read `PLAN.md`. A slice is **ready** when it is unticked and every item after its "After:" is ticked. Skip `[human]` items.
-2. Take the ready slice with the lowest number. Take a second one only if its "Owns:" names different folders. Never run more than 2 at once: each one runs its own Gradle build.
+1. Read `PLAN.md`. A slice is **ready** when it is unticked and every item after its "After:" is ticked. Skip `[human]` items. Skip a `[device]` slice while `$ANDROID_HOME/platform-tools/adb devices` lists no device.
+2. Take the ready slice with the lowest number. Take a second one only if its "Owns:" names different folders. Never run more than 2 at once: each one runs its own Gradle build. On a computer with less than 16 GB of memory (`sysctl -n hw.memsize`), run only 1.
 3. Create the worktree: `git worktree add ../lotwise-wt/S07 -b s07 main`.
 4. Start one subagent per slice with the brief below. Start two slices in the same message. Use the default model.
 5. When the agent reports, check it yourself. Do not rely on its summary:
@@ -33,6 +33,16 @@ If you were started with a brief that names one slice, you are a slice agent. Go
 8. Merge: `git merge --no-ff s07 -m "S07: <what now works>"`. Run the gate on `main`. Tick the box in `PLAN.md` and amend it into the merge commit.
 9. Remove the worktree and the branch, then go back to step 1.
 10. When no ready slice is left, add `## Run summary <date>` to `NOTES.md` and stop.
+
+### Unattended run
+
+The human is away. Nobody answers a question, so never ask one and never wait for one.
+
+- **Start or restart**: run `git status` and `git worktree list` first. If an unticked slice already has a worktree, give it to a new slice agent that continues from its last commit.
+- **A stop rule applies**: write the `NOTES.md` entry, commit it on `main`, keep the worktree, and go on with slices that do not depend on the blocked one. Do not guess a rule that SPEC.md leaves open.
+- **`main` stays green**: if the gate fails on `main` after a merge, undo that merge before anything else and treat it as a failed round.
+- **Slow commands**: run the gate with a 10-minute timeout or in the background. A timeout is not a test failure and not a pass.
+- **The end**: when only `[human]`, `[device]` or blocked slices are left, write the run summary and stop.
 
 ### Brief for a slice agent
 
@@ -109,7 +119,7 @@ Entry: `## Sxx <date>`, then **Tried**, **Failure** (exact error), **Needs** (th
 
 ```bash
 # Gate: run before every merge
-./gradlew spotlessCheck lintDebug :core:model:test :core:exchange:test testDebugUnitTest verifyRoborazziDebug
+./gradlew spotlessCheck lintDebug :build-logic:test :core:model:test :core:exchange:test testDebugUnitTest :feature:portfolio:testReleaseUnitTest verifyRoborazziDebug
 
 ./gradlew :core:model:test --tests '*PriceStepTest'      # one test class
 ./gradlew spotlessApply                                  # format

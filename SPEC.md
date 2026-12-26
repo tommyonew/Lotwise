@@ -225,12 +225,13 @@ interface ExchangeClient {
 ### 5.4 Sessions
 
 - A session lasts 10 minutes. When it ends, open orders become `Expired`, the last price becomes the new reference, and the next session starts at once.
-- When the app process starts, the exchange first runs one whole session at full speed from the last saved prices. This gives the chart its history and the day its reference.
+- When the app process starts, the exchange first runs one whole session at full speed from the last saved prices. This gives the chart its history and the day its reference. Without saved prices it uses the start prices of the stocks.
+- Session ids only go up, also across restarts. The first session of a new process gets the highest `sessionId` in `orders` and `last_prices` plus 1.
 - A candle covers 10 seconds, so one session has 60 candles.
 
 ### 5.5 Faults
 
-`FaultControl` can drop the link for a given time, and can lose the reply to the next `submit` after the exchange has accepted it. Tests use it. Debug builds show it as a "Connection" menu on the Portfolio screen. Release builds do not contain it.
+`FaultControl` can drop the link for a given time, and can lose the reply to the next `submit` after the exchange has accepted it. Tests use it. Debug builds show it as a "Connection" menu on the Portfolio screen. Release builds do not contain it. The menu calls back to `:app`, which owns `FaultControl`, so the feature does not depend on `:core:exchange`.
 
 ---
 

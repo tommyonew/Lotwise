@@ -8,11 +8,11 @@ How to read a slice:
 - **Owns**: the only folders the agent may edit. Two slices may run together only when these differ.
 - **Test first**: what the failing tests of the red commit must demand.
 - **Done when**: how the main session knows that the slice is finished.
-- Tags: `[agent]` runs on the computer alone. `[device]` needs an emulator or phone. `[human]` is for you and never blocks an agent slice, except H1. `[money]` gets a second review.
+- Tags: `[agent]` runs on the computer alone. `[device]` needs an emulator or phone. `[human]` is for you and never blocks an agent slice, except H1, and H2 before S34. `[money]` gets a second review.
 
 ## Before the first slice
 
-- [ ] **H1 [human] Prepare the computer.**
+- [x] **H1 [human] Prepare the computer.**
 
   ```bash
   brew install openjdk@21
@@ -34,7 +34,7 @@ How to read a slice:
 
 - [ ] **S01 [agent] Project skeleton.** After: H1. Owns: everything. Spec: §3, §8, D-03.
   - Test first: a Compose test in `:app` on Robolectric that expects the text "Lotwise" on the first screen.
-  - Done when: all modules of §8 except `:benchmark` exist, the version catalog holds every entry of §3, the three convention plugins apply them, Hilt creates the first screen's ViewModel, and the gate passes.
+  - Done when: all modules of §8 except `:benchmark` exist, the version catalog holds every entry of §3, the three convention plugins apply them, `build-logic` is one included build without subprojects so that `:build-logic:test` exists, `gradle.properties` limits Gradle to a 2 GB heap and 4 workers, test JVMs run one at a time with at most 1 GB, `:feature:portfolio` turns on release unit tests (`beforeVariants { it.hostTests[HostTestBuilder.UNIT_TEST_TYPE]?.enable = true }` for `release`, because AGP 9 creates only debug ones), Hilt creates the first screen's ViewModel, and the gate passes.
 - [ ] **S02 [agent] Module rules and CI.** After: S01. Owns: `build-logic`, `.github`. Spec: §8, D-17.
   - Test first: a Gradle TestKit test where a sample feature that depends on another feature must fail the build with a message naming both modules.
   - Done when: that test passes, a feature that depends on `:core:exchange` fails too, and `.github/workflows/ci.yml` runs the gate on a macOS runner.
@@ -45,7 +45,7 @@ How to read a slice:
   - Test first: the step table and the up/down table of §4.1. Property: for every valid price above 50, `stepUp(stepDown(p)) == p`.
   - Done when: both tables pass row by row and `Price` cannot be created from an invalid value without going through `floorToStep` or `ceilToStep`.
 - [ ] **S04 [agent] [money] Daily limits.** After: S03. Owns: `:core:model`. Spec: §4.2.
-  - Test first: the five rows of the limits table, plus references 200, 201, 5,000 and 5,025 for the band edges.
+  - Test first: the five rows of the limits table, plus references 200, 202, 5,000 and 5,025 for the band edges.
   - Done when: all rows pass, and a property test shows that both limits are always valid prices with lower ≤ reference ≤ upper.
 - [ ] **S05 [agent] [money] Fees, held cash, maximum lots.** After: S03. Owns: `:core:model`. Spec: §4.3, §4.5.
   - Test first: the three worked examples of §4.3 and the 998-lot example of §4.5. Property: splitting an order into any number of fills gives the same total fee.
@@ -70,7 +70,7 @@ How to read a slice:
   - Done when: they pass for all 30 stocks over a full session, including stocks at a daily limit, where one side may have fewer levels.
 - [ ] **S11 [agent] Sessions and candles.** After: S10. Owns: `:core:exchange`. Spec: §5.4.
   - Test first: with virtual time, a session has 60 candles, each candle's high and low contain its open and close, and the last price becomes the next reference.
-  - Done when: they pass, and the start-up session for all stocks takes under 1 second on the computer.
+  - Done when: they pass, the start-up session for all stocks takes under 1 second on the computer, and the start prices and the first session id are constructor parameters.
 - [ ] **S12 [agent] [money] The user's orders.** After: S06, S11. Owns: `:core:exchange`. Spec: §5.3.
   - Test first: with a scripted order book: a full fill, a fill across two levels at two prices, a partial fill that stays open, a refused price, an amend, a cancel, an expiry at session end, and the same `ClientOrderId` sent twice.
   - Done when: all cases pass for buy and for sell, and an order never fills beyond its lots or at a price worse than its limit.
@@ -88,7 +88,7 @@ How to read a slice:
   - Done when: they pass, and an event with an old `seq` is ignored.
 - [ ] **S16 [agent] Market data.** After: S14, S15. Owns: `:core:data`. Spec: §6 `MarketRepository`.
   - Test first: 50 quote changes inside 100 ms arrive as one update with the newest values, and quotes turn stale with a time when the link drops.
-  - Done when: they pass, the watchlist survives a restart, and last prices are saved at session end.
+  - Done when: they pass, the watchlist survives a restart, last prices are saved at session end and by a function that `:app` can call, and a new exchange starts from the saved prices with the next session id of §5.4.
 - [ ] **S17 [agent] [money] Placing orders.** After: S08, S16. Owns: `:core:data`. Spec: §6 `OrderRepository`.
   - Test first: two orders at the same moment that each need 60% of the cash: exactly one is accepted. The same `ClientOrderId` placed twice gives one order. Fill events update the account.
   - Done when: they pass on the real database and the real simulated exchange, for place, amend and cancel.
@@ -124,10 +124,10 @@ How to read a slice:
   - Done when: they pass, and a partly filled order shows filled and total lots.
 - [ ] **S27 [agent] Portfolio.** After: S18, S19. Owns: `:feature:portfolio`. Spec: §7 Portfolio, §5.5.
   - Test first: total value, both cash figures and both profits for a hand-computed account, updating when a price changes.
-  - Done when: they pass, the debug build has the "Connection" menu, and a test shows that the release variant does not contain it.
+  - Done when: they pass, the debug build has the "Connection" menu, and a test in `testReleaseUnitTest` shows that the release variant does not contain it. The menu only takes callbacks, because a feature may not depend on `:core:exchange`. S28 connects them to `FaultControl`.
 - [ ] **S28 [agent] App shell.** After: S21, S24, S26, S27. Owns: `:app`. Spec: §7, §8, D-05.
   - Test first: from the market list to a stock, to the ticket with a tapped price, to the new order in Orders, and back. A second tap on a tab returns to its first screen.
-  - Done when: they pass with the real Hilt wiring, with a bottom bar on a phone and a rail from 600 dp.
+  - Done when: they pass with the real Hilt wiring, with a bottom bar on a phone and a rail from 600 dp. `:app` also collects order updates while it is visible, saves the last prices when it goes to the background, and connects the debug "Connection" menu to `FaultControl`.
 - [ ] **S29 [agent] Two panes and restore.** After: S28. Owns: `:app`. Spec: §7, D-14.
   - Test first: at 840 dp the list and the stock are both visible, shrinking to a phone keeps the stock open, and a recreated activity restores the back stack.
   - Done when: they pass, and tablet screenshots are recorded in light and dark.
@@ -143,10 +143,10 @@ How to read a slice:
 - [ ] **S32 [agent] Accessibility pass.** After: S31. Owns: `:core:ui`, `:feature`. Spec: §9 accessibility.
   - Test first: every clickable element on every screen has a label and is at least 48 dp, and the theme's text colours reach 4.5 : 1 in light and dark.
   - Done when: they pass, and 200% text screenshots of all four screens show nothing cut off.
-- [ ] **S33 [device] Speed measurements.** After: S31. Owns: `:benchmark`, `:app`. Spec: §9 performance.
+- [ ] **S33 [device] Speed measurements.** After: S31. Owns: `:benchmark`, `:app`, `settings.gradle.kts`, `build.gradle.kts`. Spec: §9 performance.
   - Test first: benchmarks for cold start with and without the baseline profile, and for scrolling the market list while prices update.
-  - Done when: they run on an emulator, and the baseline profile is generated and committed. Real numbers come from H2.
-- [ ] **S34 [agent] README.** After: S32, S33. Owns: `README.md`, `docs`. Spec: §1, §8, §9.
+  - Done when: they run on an emulator or a connected phone, and the baseline profile is generated and committed. Real numbers come from H2.
+- [ ] **S34 [agent] README.** After: S32, S33, H2. Owns: `README.md`, `docs`. Spec: §1, §8, §9.
   - Test first: none, because it is a document.
   - Done when: a reader finds, in this order, what the app is, screenshots from the tests, how to run it, the module diagram, three hard problems with links to their code and tests, the measured numbers, and what was left out on purpose. Every link works.
 
