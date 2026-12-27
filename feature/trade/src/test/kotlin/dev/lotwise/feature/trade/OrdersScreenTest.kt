@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsProperties.HideFromAccessibility
 import androidx.compose.ui.semantics.SemanticsProperties.LiveRegion
-import androidx.compose.ui.semantics.SemanticsProperties.Text
 import androidx.compose.ui.test.SemanticsMatcher.Companion.expectValue
 import androidx.compose.ui.test.SemanticsMatcher.Companion.keyIsDefined
 import androidx.compose.ui.test.assert
@@ -49,7 +48,6 @@ import java.util.TimeZone
 import kotlin.time.Instant
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -129,16 +127,8 @@ class OrdersScreenTest {
             Rejected to "Rejected",
         ).also { assertEquals(OrderState.entries, it.keys.toList()) }.forEach { (state, text) ->
             if (state == Filled) compose.onNodeWithText("History").performClick()
-            orders.set(
-                buy(
-                    "A",
-                    state,
-                    reason = RejectReason.OutsideLimits.takeIf {
-                        state ==
-                            Rejected
-                    },
-                ),
-            )
+            val reason = if (state == Rejected) RejectReason.OutsideLimits else null
+            orders.set(buy("A", state, reason = reason))
 
             compose.onNodeWithText("BANKA").assert(hasText(text))
             val buttons = compose.onAllNodes(
@@ -332,30 +322,20 @@ class OrdersScreenTest {
         orders.onCancel = { OrderAnswer.Unknown }
         compose.showOrders(orders)
         compose.onNodeWithText("Cancel").performClick()
-        assertAllIsWhole(
+        compose.assertAllIsWhole(
             "Cancel this order?",
             "4 lots are filled and stay as they are.",
             "Cancel order",
             "Keep order",
         )
         compose.onNodeWithText("Cancel order").performClick()
-        assertAllIsWhole("Checking with the exchange", "4 of 10 lots filled", "Change", "Cancel")
+        compose.assertAllIsWhole(
+            "Checking with the exchange",
+            "4 of 10 lots filled",
+            "Change",
+            "Cancel",
+        )
         compose.onNodeWithText("History").performClick()
-        assertAllIsWhole("Rejected", "The exchange does not take this number of lots.")
-    }
-
-    /** All texts, also those that TalkBack skips because their row says them. */
-    private fun assertAllIsWhole(vararg expected: String) {
-        val texts = compose.onAllNodes(keyIsDefined(Text), useUnmergedTree = true)
-        val nodes = texts.fetchSemanticsNodes()
-        val shown = nodes.indices.map {
-            texts[it].assertIsWhole().textLayout().layoutInput.text.text
-        }
-        assertEquals(emptySet<String>(), expected.toSet() - shown.toSet())
-        nodes.forEachIndexed { index, node ->
-            nodes.drop(index + 1).filter { it.root == node.root }.forEach {
-                assertFalse("$node is on $it", node.boundsInRoot.overlaps(it.boundsInRoot))
-            }
-        }
+        compose.assertAllIsWhole("Rejected", "The exchange does not take this number of lots.")
     }
 }

@@ -2,6 +2,7 @@ package dev.lotwise.feature.trade
 
 import dev.lotwise.core.data.RejectReason
 import dev.lotwise.core.model.Lots
+import dev.lotwise.core.model.Order
 import dev.lotwise.core.model.OrderProblem
 import dev.lotwise.core.model.Rupiah
 import dev.lotwise.core.model.Side
@@ -38,10 +39,13 @@ internal sealed interface TicketContent {
         val isLinkUp: Boolean,
         val canEdit: Boolean,
         val message: TicketMessage?,
+        val order: Order? = null,
     ) : TicketContent {
         val canPlace: Boolean
             get() = canEdit && isLinkUp && price.problems.isEmpty() && lots.problems.isEmpty()
     }
+
+    data class Ended(val name: String, val order: Order) : TicketContent
 }
 
 /** A number that the user types: its [digits], which can be empty, and what is wrong with it. */
@@ -69,4 +73,14 @@ internal sealed interface TicketMessage {
 
     /** Without a connection, the app could not check the order, and has not sent it. */
     data object NotSent : TicketMessage
+
+    data class ChangeRefused(val reason: RejectReason) : TicketMessage
+
+    data object ChangeNotSent : TicketMessage
+
+    data object FilledMeanwhile : TicketMessage
+
+    data object NotOpen : TicketMessage
+
+    data object MayHaveChanged : TicketMessage
 }

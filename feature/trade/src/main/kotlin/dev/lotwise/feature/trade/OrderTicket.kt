@@ -107,6 +107,8 @@ fun OrderTicket(
                 onPlace = viewModel::place,
                 modifier = modifier,
             )
+
+            is TicketContent.Ended -> TODO()
         }
         if (state.isFinished) {
             val currentOnPlaced by rememberUpdatedState(onPlaced)

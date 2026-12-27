@@ -6,6 +6,8 @@ import dev.lotwise.core.data.FakeMarketRepository
 import dev.lotwise.core.data.FakeOrderRepository
 import dev.lotwise.core.data.stockInfo
 import dev.lotwise.core.data.stockQuote
+import dev.lotwise.core.model.ClientOrderId
+import dev.lotwise.core.model.OrderState
 import dev.lotwise.core.model.Side
 import dev.lotwise.core.model.StockCode
 import dev.lotwise.core.ui.captureScreen
@@ -52,6 +54,39 @@ class TicketScreenshotTest {
         ticket.typeLots("300")
         capture("problems", ticket)
     }
+
+    /** 30 of 80 lots are filled, and the user has just raised the price and the lots. */
+    @Test
+    fun `a change of a partly filled buy`() {
+        market.setQuote(code, stockQuote(4_120, reference = 3_980))
+        orders.set(
+            TestOrder(Side.Buy, 4_000, 45, code = code),
+            TestOrder(
+                Side.Buy,
+                4_100,
+                80,
+                listOf(4_090 to 10, 4_100 to 20),
+                id = "own",
+                code = code,
+            ),
+        )
+        val ticket = amendTicket()
+        ticket.typePrice("4130")
+        ticket.typeLots("100")
+        captureScreen("amend") { AmendTicket(ClientOrderId("own"), {}, viewModel = ticket) }
+    }
+
+    @Test
+    fun `a change of an order that has ended`() {
+        market.setQuote(code, stockQuote(4_120, reference = 3_980))
+        val fills = listOf(4_100 to 30)
+        val cancelled = OrderState.Cancelled
+        orders.set(TestOrder(Side.Buy, 4_100, 80, fills, cancelled, id = "own", code = code))
+        val ticket = amendTicket()
+        captureScreen("amend-ended") { AmendTicket(ClientOrderId("own"), {}, viewModel = ticket) }
+    }
+
+    private fun amendTicket() = AmendViewModel("own", SavedStateHandle(), market, orders)
 
     private fun ticket(side: Side, price: Int) =
         TicketViewModel(code.value, side, price, SavedStateHandle(), market, orders)

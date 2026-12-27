@@ -108,5 +108,12 @@ internal fun TicketMessage.text(): String = stringResource(
             RejectReason.OutsideLimits -> R.string.trade_refused_limits
             RejectReason.NeverReceived -> R.string.trade_refused_never_received
         }
+
+        is TicketMessage.ChangeRefused,
+        TicketMessage.ChangeNotSent,
+        TicketMessage.FilledMeanwhile,
+        TicketMessage.NotOpen,
+        TicketMessage.MayHaveChanged,
+        -> TODO()
     },
 )

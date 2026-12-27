@@ -3,11 +3,13 @@ package dev.lotwise.feature.trade
 import androidx.compose.material3.Surface
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties.EditableText
+import androidx.compose.ui.semantics.SemanticsProperties.Text
 import androidx.compose.ui.test.SemanticsMatcher.Companion.keyIsDefined
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.SemanticsNodeInteractionsProvider
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
+import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.roundToIntRect
@@ -34,6 +36,7 @@ import kotlin.time.Instant
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.resetMain
@@ -41,6 +44,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.rules.TestWatcher
 import org.junit.runner.Description
@@ -112,32 +116,53 @@ class MainDispatcherRule : TestWatcher() {
 
 /** A ticket on the screen. What it shows is always read after everything before has been done. */
 @OptIn(ExperimentalCoroutinesApi::class)
-internal class ShownTicket(val viewModel: TicketViewModel, private val test: TestScope) {
+internal class Shown<T>(
+    val viewModel: T,
+    private val uiState: StateFlow<TicketUiState>,
+    private val tap: T.() -> Unit,
+    private val test: TestScope,
+) {
     val state: TicketUiState
         get() {
             test.runCurrent()
-            return viewModel.uiState.value
+            return uiState.value
         }
 
     val form: TicketContent.Form get() = state.content as TicketContent.Form
 
     /** One tap on the button, and all that follows from it. */
     fun place() {
-        viewModel.place()
+        viewModel.tap()
         test.runCurrent()
     }
 }
 
+/** The ticket for a new order. */
+internal typealias ShownTicket = Shown<TicketViewModel>
+
+/** The ticket that changes an order. */
+internal typealias ShownAmend = Shown<AmendViewModel>
+
+internal fun ticketTest(viewModel: TicketViewModel, block: suspend ShownTicket.() -> Unit) =
+    shownTest(viewModel, viewModel.uiState, TicketViewModel::place, block)
+
+internal fun amendTest(viewModel: AmendViewModel, block: suspend ShownAmend.() -> Unit) =
+    shownTest(viewModel, viewModel.uiState, AmendViewModel::place, block)
+
 /** Runs the [block] while the ticket is on the screen, after it has shown what is known so far. */
 @OptIn(ExperimentalCoroutinesApi::class)
-internal fun ticketTest(viewModel: TicketViewModel, block: suspend ShownTicket.() -> Unit) =
-    runTest {
-        viewModel.uiState.test {
-            runCurrent()
-            ShownTicket(viewModel, this@runTest).block()
-            cancelAndIgnoreRemainingEvents()
-        }
+private fun <T> shownTest(
+    viewModel: T,
+    uiState: StateFlow<TicketUiState>,
+    tap: T.() -> Unit,
+    block: suspend Shown<T>.() -> Unit,
+) = runTest {
+    uiState.test {
+        runCurrent()
+        Shown(viewModel, uiState, tap, this@runTest).block()
+        cancelAndIgnoreRemainingEvents()
     }
+}
 
 /** Shows a ticket for BANKA that is not opened by Hilt. */
 fun ComposeContentTestRule.showTicket(viewModel: TicketViewModel, onPlaced: () -> Unit = {}) =
@@ -179,4 +204,20 @@ fun SemanticsNodeInteraction.assertIsWhole(): SemanticsNodeInteraction {
     val node = fetchSemanticsNode()
     assertEquals("On screen: \"$text\"", node.size, node.boundsInRoot.roundToIntRect().size)
     return this
+}
+
+/**
+ * All texts, also those that TalkBack skips because their row says them, are whole and apart from each
+ * other. The [expected] ones are among them.
+ */
+fun ComposeTestRule.assertAllIsWhole(vararg expected: String) {
+    val texts = onAllNodes(keyIsDefined(Text), useUnmergedTree = true)
+    val nodes = texts.fetchSemanticsNodes()
+    val shown = nodes.indices.map { texts[it].assertIsWhole().textLayout().layoutInput.text.text }
+    assertEquals(emptySet<String>(), expected.toSet() - shown.toSet())
+    nodes.forEachIndexed { index, node ->
+        nodes.drop(index + 1).filter { it.root == node.root }.forEach {
+            assertFalse("$node is on $it", node.boundsInRoot.overlaps(it.boundsInRoot))
+        }
+    }
 }
