@@ -257,6 +257,13 @@ class AmendViewModelTest {
             assertFalse(form.canPlace)
             viewModel.typeLots("13")
             assertTrue(form.canPlace)
+
+            // For a while, the ticket finds the same problem itself, and then it is solved.
+            place()
+            market.setPrice(1_200, reference = 1_200)
+            assertEquals(listOf(limits), form.price.problems)
+            market.setPrice(1_000)
+            assertTrue(form.canPlace)
         }
     }
 
