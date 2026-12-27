@@ -7,10 +7,10 @@ package dev.lotwise.core.model
 @JvmInline
 value class Rupiah(val value: Long) : Comparable<Rupiah> {
     /** Throws when the sum does not fit a Long. */
-    operator fun plus(other: Rupiah): Rupiah = TODO()
+    operator fun plus(other: Rupiah): Rupiah = Rupiah(Math.addExact(value, other.value))
 
     /** Throws when the difference does not fit a Long. */
-    operator fun minus(other: Rupiah): Rupiah = TODO()
+    operator fun minus(other: Rupiah): Rupiah = Rupiah(Math.subtractExact(value, other.value))
 
-    override fun compareTo(other: Rupiah): Int = TODO()
+    override fun compareTo(other: Rupiah): Int = value.compareTo(other.value)
 }
