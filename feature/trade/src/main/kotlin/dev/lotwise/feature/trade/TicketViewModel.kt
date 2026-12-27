@@ -73,14 +73,16 @@ class TicketViewModel @AssistedInject constructor(
 
     internal fun setSide(side: Side) = edit { it.copy(side = side) }
 
+    /** Returns what the ticket keeps of the [text]. The field has to show that instead. */
     internal fun typePrice(text: String): String {
         edit { it.copy(price = digitsOf(text)) }
-        TODO()
+        return ticket.value.price.orEmpty()
     }
 
+    /** Returns what the ticket keeps of the [text]. The field has to show that instead. */
     internal fun typeLots(text: String): String {
         edit { it.copy(lots = digitsOf(text)) }
-        TODO()
+        return ticket.value.lots
     }
 
     internal fun stepPrice(step: Step) = edit { ticket ->
