@@ -108,3 +108,8 @@ A decision who may make this change in `:app`:
 - **B.** S20 makes the same change itself, as an exception to its folder.
 
 S21 waits for S20. S22 to S27 can be built and reviewed meanwhile, but not merged.
+
+**Waiting for the same change**
+
+- S22 (stock header and order book) is finished and reviewed, on branch `s22` in `../lotwise-wt/S22`. In a
+  throwaway copy with S20, S22 and such a module together, the full gate passed.
