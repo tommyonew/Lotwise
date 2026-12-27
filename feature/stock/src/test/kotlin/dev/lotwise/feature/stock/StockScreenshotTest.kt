@@ -1,10 +1,18 @@
 package dev.lotwise.feature.stock
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.lotwise.core.data.FakeMarketRepository
+import dev.lotwise.core.data.StockCandle
 import dev.lotwise.core.data.StockQuote
 import dev.lotwise.core.data.StockTrade
 import dev.lotwise.core.data.stockInfo
@@ -14,6 +22,7 @@ import dev.lotwise.core.model.Price
 import dev.lotwise.core.model.Rupiah
 import dev.lotwise.core.model.StockCode
 import dev.lotwise.core.ui.captureScreen
+import java.time.ZoneId
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 import kotlinx.collections.immutable.persistentListOf
@@ -29,8 +38,26 @@ class StockScreenshotTest {
     @Test
     fun `a falling stock with a full book`() = capture("stock", "KELVU", fallingStock())
 
+    /** The finger is on a candle in the middle, and the values above the drawing belong to it. */
     @Test
-    fun `the latest trades`() = capture("trades", "KELVU", fallingStock(), firstItem = 2)
+    fun `the chart during a drag`() {
+        val viewModel = StockViewModel("KELVU", fallingStock())
+        captureScreen("chart-drag") {
+            val state by viewModel.uiState.collectAsStateWithLifecycle()
+            // The box is as large as the screen, and leaves its own size to the chart.
+            Box {
+                CandleChart(
+                    candles = (state as? StockUiState.Loaded)?.candles ?: persistentListOf(),
+                    zone = ZoneId.of("Asia/Jakarta"),
+                    modifier = Modifier.widthIn(max = 640.dp).padding(16.dp),
+                    finger = remember { mutableStateOf(0.4f) },
+                )
+            }
+        }
+    }
+
+    @Test
+    fun `the latest trades`() = capture("trades", "KELVU", fallingStock(), firstItem = 3)
 
     /** At the start of a session, all prices are the previous close. */
     @Test
@@ -42,7 +69,7 @@ class StockScreenshotTest {
             bids = levels(10_225 to 96, 10_200 to 730, 10_175 to 184, 10_150 to 40, 10_125 to 5),
             offers = levels(10_250 to 8, 10_275 to 415, 10_300 to 85, 10_325 to 60, 10_350 to 31),
         )
-        capture("no-trades", "KELVU", market, firstItem = 2)
+        capture("no-trades", "KELVU", market, firstItem = 3)
     }
 
     private fun fallingStock(): FakeMarketRepository {
@@ -68,7 +95,28 @@ class StockScreenshotTest {
             ),
             trades = someTrades(9_975, 9_975, 9_950, 9_975, 10_000),
         )
+        market.setCandles(StockCode("KELVU"), fallingCandles())
         return market
+    }
+
+    /** Each candle opens where the one before has closed. The prices are from 9,925 to 10,300. */
+    private fun fallingCandles(): List<StockCandle> {
+        val closes = listOf(
+            13, 12, 12, 13, 14, 14, 13, 14, 13, 12, 12, 11, 12, 13, 12, 11, 10, 10, 11, 10,
+            9, 8, 9, 9, 10, 11, 11, 10, 9, 10, 9, 8, 7, 7, 6, 7, 8, 7, 6, 6,
+            5, 4, 5, 5, 6, 5, 4, 3, 4, 3, 3, 2, 1, 1, 2, 3, 2, 3, 3, 2,
+        ).map { 9_925 + it * 25 }
+        return closes.mapIndexed { index, close ->
+            val open = closes[(index - 1).coerceAtLeast(0)]
+            candle(
+                number = index,
+                open = open,
+                high = maxOf(open, close) + if (index % 3 == 1) 25 else 0,
+                low = minOf(open, close) - if (index % 4 == 1) 25 else 0,
+                close = close,
+                lots = 1 + index * index * 37 % 1_300,
+            )
+        }
     }
 
     /** Nobody sells any more, and the bids are at the highest prices that are allowed. */

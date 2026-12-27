@@ -119,7 +119,7 @@ How to read a slice:
 - [x] **S23 [agent] Latest trades.** After: S22. Owns: `:feature:stock`. Spec: §7 Stock.
   - Test first: newest first, at most 100, no doubled trade after a reconnect, and the list does not jump while the user has scrolled down.
   - Done when: they pass.
-- [ ] **S24 [agent] Candle chart.** After: S23. Owns: `:feature:stock`. Spec: §7 Stock, §5.4.
+- [x] **S24 [agent] Candle chart.** After: S23. Owns: `:feature:stock`. Spec: §7 Stock, §5.4.
   - Test first: the pure function that turns candles and a size into shapes: highest price at the top, lowest at the bottom, a flat session drawn as a centred line, and a touch position mapped to the right candle.
   - Done when: they pass, the chart is drawn on a Compose `Canvas` without a chart library, and dragging shows one candle's values.
 - [x] **S25 [agent] [money] Order ticket.** After: S17, S19, S19a. Owns: `:feature:trade`. Spec: §7 Ticket, §4.5.

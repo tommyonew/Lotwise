@@ -19,9 +19,13 @@ internal sealed interface StockUiState {
     /** The link is down, and there has not been a price yet. */
     data object NoConnection : StockUiState
 
-    /** The [trades] are in the order in which the screen shows them. */
+    /**
+     * The [candles] are from the oldest to the newest, and there are none while they are loading.
+     * The [trades] are in the order in which the screen shows them.
+     */
     data class Loaded(
         val header: StockHeader,
+        val candles: ImmutableList<Candle>,
         val book: OrderBook,
         val trades: ImmutableList<Trade>,
     ) : StockUiState
@@ -38,6 +42,17 @@ internal data class StockHeader(
 ) {
     val limits = DailyLimits(change.reference)
 }
+
+/** What the trades of 10 seconds have done with the price, from [start] on. */
+@Immutable // Compose does not know that an Instant never changes.
+internal data class Candle(
+    val start: Instant,
+    val open: Price,
+    val high: Price,
+    val low: Price,
+    val close: Price,
+    val lots: Lots,
+)
 
 /** The levels that the screen shows, each side from the best price on. Both sides can be empty. */
 internal data class OrderBook(

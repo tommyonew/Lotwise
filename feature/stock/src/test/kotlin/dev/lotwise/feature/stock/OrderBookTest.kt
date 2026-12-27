@@ -38,7 +38,7 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 
 @RunWith(AndroidJUnit4::class)
-@Config(qualifiers = "w360dp-h800dp-notnight-xhdpi")
+@Config(qualifiers = "w360dp-h1100dp-notnight-xhdpi")
 class OrderBookTest {
     @get:Rule
     val compose = createComposeRule()

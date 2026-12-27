@@ -143,7 +143,7 @@ class StockScreenTest {
 
         val list = compose.onNode(hasScrollToIndexAction())
         list.performScrollToIndex(1)
-        // Right above the order book, which is now at the top of the free space.
+        // Right above the chart, which is now at the top of the free space.
         compose.onNodeWithText("Low").assertIsDisplayed()
 
         repeat(5) { list.performTouchInput { swipeUp() } }
@@ -197,19 +197,19 @@ class StockScreenTest {
 
     // The window is high enough for the whole content, so that every text is on the screen.
     @Test
-    @Config(qualifiers = "w360dp-h2000dp", fontScale = 1f)
+    @Config(qualifiers = "w360dp-h2600dp", fontScale = 1f)
     fun `on a phone nothing is cut off`() = assertNothingIsCutOff()
 
     @Test
-    @Config(qualifiers = "w360dp-h2000dp", fontScale = 1.3f)
+    @Config(qualifiers = "w360dp-h2600dp", fontScale = 1.3f)
     fun `at 130 percent text nothing is cut off`() = assertNothingIsCutOff()
 
     @Test
-    @Config(qualifiers = "w360dp-h2000dp", fontScale = 2f)
+    @Config(qualifiers = "w360dp-h2600dp", fontScale = 2f)
     fun `at 200 percent text nothing is cut off`() = assertNothingIsCutOff()
 
     @Test
-    @Config(qualifiers = "w320dp-h2000dp", fontScale = 2f)
+    @Config(qualifiers = "w320dp-h2600dp", fontScale = 2f)
     fun `at 200 percent text nothing is cut off on a small phone`() = assertNothingIsCutOff()
 
     /** Each text is whole and beside the others, and all but the stock's name are on one line. */
@@ -226,6 +226,8 @@ class StockScreenTest {
                 StockTrade(1, Price(24_550), Lots(1), TRADING_TIME),
             ),
         )
+        val long = candle(1, open = 134_575, high = 134_575, low = 24_550, close = 24_600, 234_567)
+        market.setCandles(BANKA, List(60) { long })
         compose.showStock(market)
 
         val texts = compose.onAllNodes(
@@ -242,6 +244,7 @@ class StockScreenTest {
             name, "Rp24.600", "▲ +11,82%", "Previous close", "26.400", "18.700",
             "24.600", "45.678", "24.625", "123.456", "Buy", "Sell",
             "Latest trades", "Time", "Price", "10:32:00", "24.550", "134.575", "234.567",
+            "Highest 134.575", "Lowest 24.550", "10:32:10", "Close",
         )
         assertEquals(emptySet<String>(), expected - shown.toSet())
         val places = texts.fetchSemanticsNodes().map { it.boundsInRoot }
