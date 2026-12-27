@@ -108,7 +108,9 @@ class MarketScreenTest {
         compose.showMarket(market)
 
         compose.onNodeWithText("No connection to the exchange").assertIsDisplayed()
-            .assert(hasText("The app keeps trying by itself. Prices appear as soon as it is back."))
+            .assert(
+                hasText("The app tries again by itself. The prices appear when it is connected."),
+            )
         compose.onAllNodes(hasClickAction()).assertCountEquals(0)
     }
 
@@ -164,6 +166,8 @@ class MarketScreenTest {
         compose.showMarket(market)
 
         assertTrue(part(name).assertIsWhole().textLayout().lineCount > 1)
+        // The price stays on the line of the code, however long the name is.
+        assertEquals(part("BANKA").getBoundsInRoot().top, part("24.600").getBoundsInRoot().top)
         val rightEdges = listOf("24.600", "▲ +11,82%", "64", "0,00%").map {
             assertEquals(it, 1, part(it).assertIsWhole().textLayout().lineCount)
             part(it).getBoundsInRoot().right
@@ -174,13 +178,24 @@ class MarketScreenTest {
     /** One text of a row, which is a single element for TalkBack. */
     private fun part(text: String) = compose.onNodeWithText(text, useUnmergedTree = true)
 
-    /** No letter is cut off, and the whole text is on the screen. */
+    /** The text is complete, it fits into its element, and all of that is on the screen. */
     private fun SemanticsNodeInteraction.assertIsWhole(): SemanticsNodeInteraction {
         val layout = textLayout()
         val text = layout.layoutInput.text
-        assertEquals("Cut off: $text", false, layout.hasVisualOverflow)
+        val lastLine = layout.lineCount - 1
+        assertEquals(
+            "End of \"$text\"",
+            text.length,
+            layout.getLineEnd(lastLine, visibleEnd = true),
+        )
+        // Not hasVisualOverflow: for a short text with free space beside it, that is true as well.
+        val width = (0..lastLine).maxOf { layout.getLineRight(it) - layout.getLineLeft(it) }
+        val height = layout.getLineBottom(lastLine)
+        // One pixel more, because the size of an element is rounded to whole pixels.
+        assertTrue("\"$text\" is too wide", width <= layout.size.width + 1)
+        assertTrue("\"$text\" is too high", height <= layout.size.height + 1)
         val node = fetchSemanticsNode()
-        assertEquals("On the screen: $text", node.size, node.boundsInRoot.roundToIntRect().size)
+        assertEquals("On screen: \"$text\"", node.size, node.boundsInRoot.roundToIntRect().size)
         return this
     }
 }

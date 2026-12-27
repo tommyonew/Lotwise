@@ -95,8 +95,11 @@ class MarketViewModelTest {
     fun `it follows the market for 5 seconds after the screen has gone, so a rotation is no gap`() =
         runTest {
             val watchers = repository.downSince.subscriptionCount
-            MarketViewModel(repository).uiState.test { cancelAndIgnoreRemainingEvents() }
-            runCurrent()
+            repository.setPrice("BANKA", 1_005)
+            MarketViewModel(repository).uiState.test {
+                assertEquals(MarketUiState.Loading, awaitItem())
+                assertEquals(loaded(banka), awaitItem())
+            }
 
             advanceTimeBy(5.seconds - 1.milliseconds)
             assertEquals(1, watchers.value)
