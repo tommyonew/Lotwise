@@ -2,6 +2,7 @@ package dev.lotwise.core.exchange
 
 import dev.lotwise.core.model.Lots
 import dev.lotwise.core.model.Price
+import dev.lotwise.core.model.times
 import kotlin.random.Random
 
 /**
@@ -19,7 +20,8 @@ internal class StockMarket(
 ) {
     private val walk = PriceWalk(seed, stock, reference, price)
 
-    // A generator of its own, so that the prices do not depend on the lots in the book.
+    // A generator of its own, so that the prices do not depend on the lots in the book. Its seed is a
+    // number of the first generator, because with the same seed both would give the same numbers.
     private val random = Random(randomOf(seed, stock.code).nextLong())
 
     /** Whether the last price is the best bid. If not, it is the best offer. */
@@ -44,22 +46,29 @@ internal class StockMarket(
      */
     fun step(): MarketStep {
         val lastPrice = walk.price
-        val price = walk.step()
+        val hasTraded = walk.step() != null
+        // Who lifts the price buys at the best offer, and who lowers it sells at the best bid.
         if (walk.price > lastPrice) isAtBid = false
         if (walk.price < lastPrice) isAtBid = true
         book = OrderBook(book.bids.map(::changed), book.offers.map(::changed))
         fillBook()
 
         val bookBeforeTrade = book
-        val trade = price?.let {
-            val level = checkNotNull(if (isAtBid) book.bestBid else book.bestOffer)
-            Trade(it, tradedLots(level.lots)).also { trade ->
-                take(trade)
-                if (trade.lots == level.lots) isAtBid = !isAtBid
-                fillBook()
-            }
-        }
+        val trade = if (hasTraded) trade() else null
         return MarketStep(bookBeforeTrade, trade, book)
+    }
+
+    private fun trade(): Trade {
+        val level = checkNotNull(if (isAtBid) book.bestBid else book.bestOffer) {
+            "The last price has no level in $book"
+        }
+        val trade = Trade(level.price, tradedLots(level.lots))
+        take(trade)
+        if (trade.lots == level.lots) {
+            isAtBid = !isAtBid
+            fillBook()
+        }
+        return trade
     }
 
     /**
@@ -100,10 +109,13 @@ internal class StockMarket(
     private fun above(price: Price): Price? =
         if (price < walk.limits.upper) price.stepUp() else null
 
-    /** Lots for a level at [price]: more for a busy stock, and more for a cheap one. */
+    /**
+     * Lots for a new level at [price]: more for a busy stock, and more for a cheap one. The average
+     * is rounded down, but a level has at least 1 lot.
+     */
     private fun newLots(price: Price): Lots {
         val value = stock.tradesPer1000Steps * VALUE_PER_TRADE
-        val average = (value / (price.value * SHARES_PER_LOT)).toInt()
+        val average = (value / (price * Lots(1)).value).toInt()
         return Lots(1 + random.nextInt(maxOf(1, 2 * average)))
     }
 
@@ -125,12 +137,10 @@ internal class StockMarket(
         const val LEVELS = 5
 
         /**
-         * The average value of a level in rupiah, for each trade in 1,000 steps. A user who has
-         * Rp100.000.000 can then take a few levels of most stocks.
+         * A new level is worth about this many rupiah for each trade of its stock in 1,000 steps. So
+         * a user with Rp100.000.000 can take a few levels of most stocks.
          */
         const val VALUE_PER_TRADE = 250_000L
-
-        const val SHARES_PER_LOT = 100L
 
         const val TRADES_PER_EMPTY_LEVEL = 8
     }

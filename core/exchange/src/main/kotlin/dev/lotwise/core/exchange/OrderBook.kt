@@ -75,13 +75,8 @@ class OrderBook(bids: List<BookLevel>, offers: List<BookLevel>) {
     private fun List<BookLevel>.without(lots: Lots): List<BookLevel> {
         val best = first()
         val others = drop(1)
-        return if (lots ==
-            best.lots
-        ) {
-            others
-        } else {
-            listOf(best.copy(lots = best.lots - lots)) + others
-        }
+        if (lots == best.lots) return others
+        return listOf(best.copy(lots = best.lots - lots)) + others
     }
 
     // Not a data class: its copy() and its constructor would share the lists with the caller.
