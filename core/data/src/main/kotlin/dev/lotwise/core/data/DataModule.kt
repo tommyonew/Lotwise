@@ -80,5 +80,18 @@ internal object DataModule {
 
     @Provides
     @Singleton
-    fun orderRepository(): OrderRepository = TODO()
+    fun orderRepository(
+        connection: ExchangeConnection,
+        exchange: ExchangeClient,
+        database: LotwiseDatabase,
+        clock: Clock,
+        @ProcessScope scope: CoroutineScope,
+    ): OrderRepository = DefaultOrderRepository(
+        connection,
+        exchange,
+        database,
+        clock,
+        scope,
+        computation = Dispatchers.Default,
+    )
 }
