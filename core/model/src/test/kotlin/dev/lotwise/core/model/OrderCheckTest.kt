@@ -90,6 +90,10 @@ class OrderCheckTest {
         // Value 100,100,000 and fee 150,150.
         val missing = NotEnoughCash(Rupiah(100_150), heldByOthers = Rupiah(0))
         assertProblems(buy(1_001, 1_000), cash, missing)
+        // Value 5,000,100,000 and fee 7,500,150. Too many lots do not hide what is missing.
+        val range = LotsOutOfRange(Lots(1), Lots(50_000))
+        val muchMissing = NotEnoughCash(Rupiah(4_907_450_150), heldByOthers = Rupiah(0))
+        assertProblems(buy(50_001, 1_000), cash, range, muchMissing)
 
         // The open buy has the value 285,000 and the fee 427.5, so it leaves 99,864,572. The new one
         // has the value 99,715,000 and the fee 149,572.5, so it costs 99,864,573.
@@ -131,6 +135,8 @@ class OrderCheckTest {
 
         val tooLarge = NotEnoughCash(missing = null, heldByOthers = Rupiah(0))
         assertProblems(buy(most, most), cash, lots, offStep, outside, tooLarge)
+        // The value of about 2.1 × 10^18 fits a Long, but 15 times that, for the fee, does not.
+        assertProblems(buy(10_000_000, most), cash, lots, offStep, outside, tooLarge)
         val noLots = NotEnoughLots(Lots(most), Lots(0))
         assertProblems(sell(most, most), cash, lots, offStep, outside, noLots)
 
@@ -153,6 +159,23 @@ class OrderCheckTest {
         assertProblems(amend(order, 1_000, 1_000), account)
         val missing = NotEnoughCash(Rupiah(100_150), heldByOthers = Rupiah(0))
         assertProblems(amend(order, 1_001, 1_000), account, missing)
+    }
+
+    @Test
+    fun `an amend has every problem that a new order can have`() {
+        // The order holds all of the 100,150,000.
+        val order = order(Buy, lots = 800, price = 1_250)
+        val account = account(*profit, order)
+
+        // Value 6,265,125,300 and fee 9,397,687.95, so it costs 6,274,522,988.
+        assertProblems(
+            amend(order, 50_001, 1_253),
+            account,
+            LotsOutOfRange(Lots(1), Lots(50_000)),
+            OffStep(Price(1_250), Price(1_255)),
+            OutsideLimits(Price(850), Price(1_250)),
+            NotEnoughCash(Rupiah(6_174_372_988), heldByOthers = Rupiah(0)),
+        )
     }
 
     @Test
@@ -192,6 +215,19 @@ class OrderCheckTest {
     }
 
     @Test
+    fun `the own lots of an amended sell are not held by others before its first fill`() {
+        val order = order(Sell, lots = 5, price = 1_100)
+        val account = account(
+            order(Buy, lots = 10, price = 1_000, filled = 10),
+            order,
+            order(Sell, lots = 4, price = 1_100),
+        )
+
+        val missing = NotEnoughLots(Lots(1), heldByOthers = Lots(4))
+        assertProblems(amend(order, 7, 1_000), account, missing)
+    }
+
+    @Test
     fun `an amend must have more lots than are filled`() {
         val order = order(Buy, lots = 10, price = 1_000, filled = 4)
         val account = account(*fortune, order)
@@ -203,6 +239,8 @@ class OrderCheckTest {
             val range = LotsOutOfRange(Lots(5), Lots(50_000))
             assertProblems(amend(order, lots, 1_000), account, range)
         }
+        // The filled lots count towards the 50,000.
+        assertEquals(Lots(50_000), maxOrderLots(amend(order, 5, 1_000), account))
     }
 
     @Test
