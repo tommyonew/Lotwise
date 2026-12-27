@@ -57,11 +57,6 @@ class TicketViewModel @AssistedInject constructor(
         ),
     )
 
-    init {
-        // The id has to survive even when the user changes nothing.
-        update(ticket.value)
-    }
-
     private val known: StateFlow<Known> = combine(
         market.stock(stock.code).onEach(::setStartPrice),
         // Without a quote, a lost connection is shown before the account is there.
@@ -135,6 +130,7 @@ class TicketViewModel @AssistedInject constructor(
         ),
     )
 
+    /** A tap comes through here too, so the id is saved before its order can be stored. */
     private fun update(ticket: Ticket) {
         savedState[ID] = ticket.id.value
         savedState[SIDE] = ticket.side
