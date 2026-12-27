@@ -5,8 +5,6 @@ import dev.lotwise.core.model.Price
 import dev.lotwise.core.model.Rupiah
 import java.time.LocalDateTime
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 import kotlin.math.abs
 import kotlin.time.Instant
 import kotlin.time.toJavaInstant
@@ -43,12 +41,15 @@ fun PriceChange.format(): String {
 }
 
 /** `14:03:09`, the time of day in the [zone]. */
-fun Instant.formatTime(zone: ZoneId): String =
-    TIME_OF_DAY.format(LocalDateTime.ofInstant(toJavaInstant(), zone))
+fun Instant.formatTime(zone: ZoneId): String {
+    val time = LocalDateTime.ofInstant(toJavaInstant(), zone)
+    return listOf(time.hour, time.minute, time.second)
+        .joinToString(":") { it.toString().padStart(2, '0') }
+}
 
-private val TIME_OF_DAY = DateTimeFormatter.ofPattern("HH:mm:ss", Locale.ROOT)
+// Numbers are put together by hand, because the functions of the library use the phone's language.
 
-/** The digits without a sign. By hand, because library functions ask for a language. */
+/** The digits without a sign. */
 internal fun Long.grouped(thousands: String): String =
     toString().removePrefix("-").reversed().chunked(3).joinToString(thousands).reversed()
 

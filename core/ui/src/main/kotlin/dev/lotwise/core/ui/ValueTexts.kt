@@ -13,6 +13,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.em
@@ -48,7 +49,8 @@ fun ChangeText(
 /**
  * `Rp1.001.500`, and with [signed] `+Rp1.001.500`. TalkBack says "1,001,500 rupiah".
  *
- * An amount that is too long for one line gets smaller, down to half the size of the [style].
+ * An amount that is too long for one line gets smaller, down to half the size of the [style]. One
+ * that is still too long ends with dots, so give it the width that it needs.
  */
 @Composable
 fun RupiahText(
@@ -68,6 +70,7 @@ fun RupiahText(
             minFontSize = style.fontSize / 2,
             maxFontSize = style.fontSize,
         ),
+        overflow = TextOverflow.Ellipsis,
         maxLines = 1,
         style = style,
     )
