@@ -165,8 +165,8 @@ class TicketViewModelTest {
             "abc" to "",
             "" to "",
         ).forEach { (typed, kept) ->
-            viewModel.typePrice(typed)
-            viewModel.typeLots(typed)
+            assertEquals("Price from \"$typed\"", kept, viewModel.typePrice(typed))
+            assertEquals("Lots from \"$typed\"", kept, viewModel.typeLots(typed))
             assertEquals("Price from \"$typed\"", kept, form.price.digits)
             assertEquals("Lots from \"$typed\"", kept, form.lots.digits)
         }

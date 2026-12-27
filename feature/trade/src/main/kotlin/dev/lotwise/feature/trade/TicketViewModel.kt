@@ -73,9 +73,15 @@ class TicketViewModel @AssistedInject constructor(
 
     internal fun setSide(side: Side) = edit { it.copy(side = side) }
 
-    internal fun typePrice(text: String) = edit { it.copy(price = digitsOf(text)) }
+    internal fun typePrice(text: String): String {
+        edit { it.copy(price = digitsOf(text)) }
+        TODO()
+    }
 
-    internal fun typeLots(text: String) = edit { it.copy(lots = digitsOf(text)) }
+    internal fun typeLots(text: String): String {
+        edit { it.copy(lots = digitsOf(text)) }
+        TODO()
+    }
 
     internal fun stepPrice(step: Step) = edit { ticket ->
         numbers(known.value, ticket)?.priceAfter(step)?.let { ticket.copy(price = "${it.value}") }

@@ -413,8 +413,8 @@ class TicketPlacingTest {
 
     private fun ShownTicket.assertNothingChanges(sent: TicketContent.Form) {
         viewModel.setSide(Sell)
-        viewModel.typePrice("1010")
-        viewModel.typeLots("9")
+        assertEquals("The field keeps", "1000", viewModel.typePrice("1010"))
+        assertEquals("The field keeps", "5", viewModel.typeLots("9"))
         Step.entries.forEach {
             viewModel.stepPrice(it)
             viewModel.stepLots(it)

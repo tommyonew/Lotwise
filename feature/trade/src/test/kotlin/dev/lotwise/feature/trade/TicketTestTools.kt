@@ -1,5 +1,16 @@
 package dev.lotwise.feature.trade
 
+import androidx.compose.material3.Surface
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties.EditableText
+import androidx.compose.ui.test.SemanticsMatcher.Companion.keyIsDefined
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.SemanticsNodeInteractionsProvider
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.ComposeContentTestRule
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.roundToIntRect
 import androidx.lifecycle.SavedStateHandle
 import app.cash.turbine.test
 import dev.lotwise.core.data.FakeMarketRepository
@@ -18,6 +29,7 @@ import dev.lotwise.core.model.Rupiah
 import dev.lotwise.core.model.Side
 import dev.lotwise.core.model.StockCode
 import dev.lotwise.core.model.times
+import dev.lotwise.core.ui.LotwiseTheme
 import kotlin.time.Instant
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.Dispatchers
@@ -28,6 +40,8 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.rules.TestWatcher
 import org.junit.runner.Description
 
@@ -43,7 +57,7 @@ fun market() = FakeMarketRepository(
 fun FakeMarketRepository.setPrice(price: Int, reference: Int = 1_000) =
     setQuote(BANKA, stockQuote(price, reference))
 
-/** An order for BANKA with its [fills], each as a price and its lots. */
+/** An order with its [fills], each as a price and its lots. */
 class TestOrder(
     side: Side,
     price: Int,
@@ -52,6 +66,7 @@ class TestOrder(
     state: OrderState? = null,
     id: String = "$side $lots at $price",
     reason: RejectReason? = null,
+    code: StockCode = BANKA,
 ) {
     private val orderId = ClientOrderId(id)
 
@@ -61,7 +76,7 @@ class TestOrder(
         val filled = fills.sumOf { it.second }
         val order = Order(
             clientOrderId = orderId,
-            code = BANKA,
+            code = code,
             side = side,
             limitPrice = Price(price),
             lots = Lots(lots),
@@ -123,3 +138,45 @@ internal fun ticketTest(viewModel: TicketViewModel, block: suspend ShownTicket.(
             cancelAndIgnoreRemainingEvents()
         }
     }
+
+/** Shows a ticket for BANKA that is not opened by Hilt. */
+fun ComposeContentTestRule.showTicket(viewModel: TicketViewModel, onPlaced: () -> Unit = {}) =
+    setContent {
+        LotwiseTheme {
+            Surface { OrderTicket(BANKA, Side.Buy, null, onPlaced, viewModel = viewModel) }
+        }
+    }
+
+/** The field with this [label], also while nobody can type into it. */
+fun SemanticsNodeInteractionsProvider.field(label: String): SemanticsNodeInteraction =
+    onNode(hasText(label) and keyIsDefined(EditableText))
+
+/** What the eye sees in a field. For TalkBack, its number has no dots. */
+fun SemanticsNodeInteraction.assertShows(number: String): SemanticsNodeInteraction {
+    assertEquals(number, textLayout().layoutInput.text.text)
+    return this
+}
+
+/** How a text is laid out, with its lines. */
+fun SemanticsNodeInteraction.textLayout(): TextLayoutResult {
+    val layouts = mutableListOf<TextLayoutResult>()
+    performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+    return layouts.single()
+}
+
+/** The text is complete, it fits into its element, and all of that is on the screen. */
+fun SemanticsNodeInteraction.assertIsWhole(): SemanticsNodeInteraction {
+    val layout = textLayout()
+    val text = layout.layoutInput.text
+    val lastLine = layout.lineCount - 1
+    assertEquals("End of \"$text\"", text.length, layout.getLineEnd(lastLine, visibleEnd = true))
+    // Not hasVisualOverflow: for a short text with free space beside it, that is true as well.
+    val width = (0..lastLine).maxOf { layout.getLineRight(it) - layout.getLineLeft(it) }
+    val height = layout.getLineBottom(lastLine)
+    // One pixel more, because the size of an element is rounded to whole pixels.
+    assertTrue("\"$text\" is too wide", width <= layout.size.width + 1)
+    assertTrue("\"$text\" is too high", height <= layout.size.height + 1)
+    val node = fetchSemanticsNode()
+    assertEquals("On screen: \"$text\"", node.size, node.boundsInRoot.roundToIntRect().size)
+    return this
+}
