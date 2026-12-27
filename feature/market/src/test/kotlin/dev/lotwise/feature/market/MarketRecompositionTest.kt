@@ -1,8 +1,10 @@
 package dev.lotwise.feature.market
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlin.time.Instant
 import org.junit.Assert.assertEquals
@@ -37,6 +39,31 @@ class MarketRecompositionTest {
         market.setPrice("BANKA", 1_005)
 
         compose.onNodeWithText("1.005").assertIsDisplayed()
+        assertEquals(1, compositions.runs["MarketRowItem"])
+    }
+
+    @Test
+    fun `a new quote recomposes only its own row, whatever the sort is`() {
+        market.setPrice("AGRIX", 1_100, value = 30)
+        market.setPrice("BANKA", 1_050, value = 20)
+        listOf("Change", "Value", "Code").forEachIndexed { index, sort ->
+            compose.onNodeWithText(sort).performClick()
+            compose.waitForIdle()
+            compositions.reset()
+
+            market.setPrice("BANKA", 1_055 + 5 * index, value = 21L + index)
+
+            compose.onNodeWithText("1.0${55 + 5 * index}").assertIsDisplayed()
+            assertEquals(sort, 1, compositions.runs["MarketRowItem"])
+            assertEquals(emptyMap<String, Int>(), compositions.runs.filterValues { it > 1 })
+        }
+    }
+
+    @Test
+    fun `a star recomposes only its own row`() {
+        compose.star("BANKA").performClick()
+
+        compose.star("BANKA").assertIsOn()
         assertEquals(1, compositions.runs["MarketRowItem"])
     }
 

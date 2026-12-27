@@ -4,12 +4,15 @@ import androidx.compose.material3.Surface
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.lifecycle.SavedStateHandle
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.lotwise.core.data.FakeMarketRepository
 import dev.lotwise.core.ui.LotwiseTheme
@@ -50,6 +53,20 @@ class MarketFlashTest {
     }
 
     @Test
+    fun `when a new price changes the order, only its own row flashes`() {
+        val market = marketOf("AGRIX", "BANKA", "CACAO")
+        show(market, "AGRIX", "BANKA", "CACAO", sort = "Change")
+
+        market.setPrice("CACAO", 1_005)
+
+        assertEquals(setOf("CACAO"), rowsThatFlash("AGRIX", "BANKA", "CACAO"))
+        val tops = listOf("CACAO", "AGRIX", "BANKA").map {
+            compose.onNodeWithText(it).getBoundsInRoot().top
+        }
+        assertEquals(tops.sorted(), tops)
+    }
+
+    @Test
     fun `a row whose price has changed out of sight does not flash when it comes back`() {
         val codes = ('A'..'Z').map { "STOK$it" }
         val market = marketOf(*codes.toTypedArray())
@@ -68,9 +85,9 @@ class MarketFlashTest {
     }
 
     /** Shows the [codes] at 1.000 with the clock under the control of the test. */
-    private fun show(market: FakeMarketRepository, vararg codes: String) {
+    private fun show(market: FakeMarketRepository, vararg codes: String, sort: String = "Code") {
         codes.forEach { market.setPrice(it, 1_000) }
-        val viewModel = MarketViewModel(market)
+        val viewModel = MarketViewModel(SavedStateHandle(), market)
         compose.setContent {
             LotwiseTheme {
                 prices = LotwiseTheme.prices
@@ -78,6 +95,8 @@ class MarketFlashTest {
             }
         }
         compose.onNodeWithText(codes.first()).assertIsDisplayed()
+        if (sort != "Code") compose.onNodeWithText(sort).performClick()
+        compose.waitForIdle()
         compose.mainClock.autoAdvance = false
     }
 

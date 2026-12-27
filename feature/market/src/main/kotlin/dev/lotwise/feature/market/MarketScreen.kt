@@ -5,21 +5,34 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.clearText
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.hideFromAccessibility
@@ -37,18 +50,19 @@ import dev.lotwise.core.ui.LoadingState
 import dev.lotwise.core.ui.LotwiseTheme
 import dev.lotwise.core.ui.PriceChange
 import dev.lotwise.core.ui.PriceFlash
+import dev.lotwise.core.ui.R as UiR
 import dev.lotwise.core.ui.formatPlain
 import dev.lotwise.core.ui.spoken
-import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 
 /** In a wider row, the eye would lose the line from a name to its price. */
 private val MaxRowWidth = 640.dp
 
 /**
- * The list of all stocks with their last prices.
+ * All stocks or the watchlist with their last prices, a search and a sort.
  *
- * The [contentPadding] is the space that the bars of the app cover. The list scrolls behind them.
+ * The [contentPadding] is the space that the bars of the app cover. The list scrolls behind the one
+ * at the bottom.
  */
 @Composable
 fun MarketScreen(
@@ -58,13 +72,26 @@ fun MarketScreen(
     viewModel: MarketViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    MarketContent(state, onStockClick, modifier, contentPadding)
+    MarketContent(
+        state = state,
+        onStockClick = onStockClick,
+        onStarChange = viewModel::setStar,
+        onTabClick = viewModel::chooseTab,
+        onSearch = viewModel::search,
+        onSortClick = viewModel::chooseSort,
+        modifier = modifier,
+        contentPadding = contentPadding,
+    )
 }
 
 @Composable
 private fun MarketContent(
     state: MarketUiState,
     onStockClick: (StockCode) -> Unit,
+    onStarChange: (StockCode, Boolean) -> Unit,
+    onTabClick: (MarketTab) -> Unit,
+    onSearch: (String) -> Unit,
+    onSortClick: (MarketSort) -> Unit,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
 ) {
@@ -77,32 +104,114 @@ private fun MarketContent(
             modifier = modifier.padding(contentPadding),
         )
 
-        is MarketUiState.Loaded -> if (state.rows.isEmpty()) {
-            EmptyState(
-                title = stringResource(R.string.market_no_stocks_title),
-                message = stringResource(R.string.market_no_stocks_message),
-                modifier = modifier.padding(contentPadding),
-            )
-        } else {
-            MarketList(state.rows, onStockClick, modifier, contentPadding)
-        }
+        MarketUiState.NoStocks -> EmptyState(
+            title = stringResource(R.string.market_no_stocks_title),
+            message = stringResource(R.string.market_no_stocks_message),
+            modifier = modifier.padding(contentPadding),
+        )
+
+        is MarketUiState.Loaded -> LoadedMarket(
+            state = state,
+            onStockClick = onStockClick,
+            onStarChange = onStarChange,
+            onTabClick = onTabClick,
+            onSearch = onSearch,
+            onSortClick = onSortClick,
+            modifier = modifier,
+            contentPadding = contentPadding,
+        )
     }
 }
 
 @Composable
-private fun MarketList(
-    rows: ImmutableList<MarketRow>,
+private fun LoadedMarket(
+    state: MarketUiState.Loaded,
     onStockClick: (StockCode) -> Unit,
+    onStarChange: (StockCode, Boolean) -> Unit,
+    onTabClick: (MarketTab) -> Unit,
+    onSearch: (String) -> Unit,
+    onSortClick: (MarketSort) -> Unit,
     modifier: Modifier,
     contentPadding: PaddingValues,
 ) {
+    val searchField = remember { TextFieldState(state.view.search) }
+    FollowSearch(searchField, onSearch)
+    val direction = LocalLayoutDirection.current
+    Column(
+        modifier = modifier.fillMaxSize().padding(
+            start = contentPadding.calculateStartPadding(direction),
+            top = contentPadding.calculateTopPadding(),
+            end = contentPadding.calculateEndPadding(direction),
+        ),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        MarketControls(
+            view = state.view,
+            searchField = searchField,
+            onTabClick = onTabClick,
+            onSortClick = onSortClick,
+            modifier = Modifier.widthIn(max = MaxRowWidth),
+        )
+        val bottom = PaddingValues(bottom = contentPadding.calculateBottomPadding())
+        when {
+            state.isTabEmpty -> EmptyState(
+                title = stringResource(R.string.market_watchlist_empty_title),
+                message = stringResource(R.string.market_watchlist_empty_message),
+                modifier = Modifier.padding(bottom),
+            )
+
+            state.rows.isEmpty() ->
+                NoMatch(state.view, searchField::clearText, Modifier.padding(bottom))
+
+            else -> MarketList(state, onStockClick, onStarChange, bottom)
+        }
+    }
+}
+
+/**
+ * Tells the view model every text of the [field], whether it comes from a keyboard, a button or an
+ * undo. Nothing goes the other way, because a state that comes late would undo what was typed since.
+ */
+@Composable
+private fun FollowSearch(field: TextFieldState, onSearch: (String) -> Unit) {
+    val currentOnSearch by rememberUpdatedState(onSearch)
+    LaunchedEffect(field) {
+        snapshotFlow { field.text.toString() }.collect { currentOnSearch(it) }
+    }
+}
+
+@Composable
+private fun NoMatch(view: MarketView, onClear: () -> Unit, modifier: Modifier) {
+    val message = when (view.tab) {
+        MarketTab.All -> R.string.market_no_match_message
+        MarketTab.Watchlist -> R.string.market_no_match_in_watchlist_message
+    }
+    EmptyState(
+        title = stringResource(R.string.market_no_match_title),
+        message = stringResource(message, view.search.trim()),
+        modifier = modifier,
+        actionLabel = stringResource(R.string.market_clear_search),
+        onAction = onClear,
+    )
+}
+
+@Composable
+private fun MarketList(
+    state: MarketUiState.Loaded,
+    onStockClick: (StockCode) -> Unit,
+    onStarChange: (StockCode, Boolean) -> Unit,
+    contentPadding: PaddingValues,
+) {
+    val listState = rememberLazyListState()
+    val rows = listState.steadyOrder(state.rows, state.view)
     LazyColumn(
-        modifier = modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize(),
+        state = listState,
         contentPadding = contentPadding,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         items(rows, key = { it.code.value }) { row ->
-            MarketRowItem(row, onStockClick, Modifier.widthIn(max = MaxRowWidth))
+            MarketRowItem(row, onStockClick, onStarChange, Modifier.widthIn(max = MaxRowWidth))
         }
     }
 }
@@ -111,6 +220,7 @@ private fun MarketList(
 private fun MarketRowItem(
     row: MarketRow,
     onStockClick: (StockCode) -> Unit,
+    onStarChange: (StockCode, Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val spacing = LotwiseTheme.spacing
@@ -123,46 +233,78 @@ private fun MarketRowItem(
         row.change.spoken(),
     )
     Column(modifier) {
+        // With this space, the star itself ends where the line below ends.
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable(onClickLabel = stringResource(R.string.market_open_stock)) {
-                    onStockClick(row.code)
-                }
-                .semantics { contentDescription = spoken }
-                // The numbers add the missing space, so that a flash is wider than its price.
-                .padding(start = spacing.medium, end = spacing.medium - spacing.extraSmall)
-                .padding(vertical = spacing.small),
-            horizontalArrangement = Arrangement.spacedBy(spacing.small),
+            Modifier.padding(end = spacing.extraSmall),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            // The weight leaves the name only the width that the numbers do not need.
-            Column(Modifier.weight(1f)) {
-                Text(
-                    text = row.code.value,
-                    modifier = Modifier.spokenByRow(),
-                    style = MaterialTheme.typography.titleMedium,
-                )
-                Text(
-                    text = row.name,
-                    modifier = Modifier.spokenByRow(),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            }
-            Column(horizontalAlignment = Alignment.End) {
-                val numberModifier =
-                    Modifier.padding(horizontal = spacing.extraSmall).spokenByRow()
-                PriceFlash(price, Modifier.clip(MaterialTheme.shapes.extraSmall)) {
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .clickable(onClickLabel = stringResource(R.string.market_open_stock)) {
+                        onStockClick(row.code)
+                    }
+                    .semantics { contentDescription = spoken }
+                    .padding(start = spacing.medium)
+                    .padding(vertical = spacing.small),
+                horizontalArrangement = Arrangement.spacedBy(spacing.small),
+            ) {
+                // The weight leaves the name only the width that the numbers do not need.
+                Column(Modifier.weight(1f)) {
                     Text(
-                        text = price.formatPlain(),
-                        modifier = numberModifier,
+                        text = row.code.value,
+                        modifier = Modifier.spokenByRow(),
                         style = MaterialTheme.typography.titleMedium,
                     )
+                    Text(
+                        text = row.name,
+                        modifier = Modifier.spokenByRow(),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
                 }
-                ChangeText(row.change, numberModifier, style = MaterialTheme.typography.bodyMedium)
+                Column(horizontalAlignment = Alignment.End) {
+                    // The space of the numbers themselves, so that a flash is wider than its price.
+                    val numberModifier =
+                        Modifier.padding(horizontal = spacing.extraSmall).spokenByRow()
+                    PriceFlash(price, Modifier.clip(MaterialTheme.shapes.extraSmall)) {
+                        Text(
+                            text = price.formatPlain(),
+                            modifier = numberModifier,
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                    }
+                    ChangeText(
+                        row.change,
+                        numberModifier,
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
             }
+            Star(row.code, row.isInWatchlist, onStarChange)
         }
         HorizontalDivider(Modifier.padding(horizontal = spacing.medium))
+    }
+}
+
+/** It shows what the repository says, so a tap changes it only when the watchlist has changed. */
+@Composable
+private fun Star(
+    code: StockCode,
+    isInWatchlist: Boolean,
+    onStarChange: (StockCode, Boolean) -> Unit,
+) {
+    IconToggleButton(
+        checked = isInWatchlist,
+        onCheckedChange = { onStarChange(code, it) },
+        modifier = Modifier.size(48.dp),
+    ) {
+        Icon(
+            painter = painterResource(
+                if (isInWatchlist) UiR.drawable.ic_star_full else UiR.drawable.ic_star_empty,
+            ),
+            contentDescription = stringResource(R.string.market_star, code.value),
+        )
     }
 }
 
@@ -172,10 +314,18 @@ private fun Modifier.spokenByRow() = semantics { hideFromAccessibility() }
 @PreviewLightDark
 @Composable
 private fun MarketContentPreview() = LotwiseTheme {
+    fun row(code: String, name: String, last: Int, reference: Int, isInWatchlist: Boolean = false) =
+        MarketRow(
+            StockCode(code),
+            name,
+            PriceChange(Price(last), Price(reference)),
+            isInWatchlist,
+        )
     val rows = persistentListOf(
-        MarketRow(StockCode("AGRIX"), "Agrix Farms", PriceChange(Price(810), Price(800))),
-        MarketRow(StockCode("BANKA"), "Banka Company", PriceChange(Price(995), Price(1_000))),
-        MarketRow(StockCode("CACAO"), "Cacao Traders", PriceChange(Price(64), Price(64))),
+        row("AGRIX", "Agrix Farms", last = 810, reference = 800, isInWatchlist = true),
+        row("BANKA", "Banka Company", last = 995, reference = 1_000),
+        row("CACAO", "Cacao Traders", last = 64, reference = 64),
     )
-    Surface { MarketContent(MarketUiState.Loaded(rows), onStockClick = {}) }
+    val state = MarketUiState.Loaded(MarketView(), rows, isTabEmpty = false)
+    Surface { MarketContent(state, {}, { _, _ -> }, {}, {}, {}) }
 }

@@ -8,6 +8,36 @@
     <!-- TalkBack says "Double tap to" in front of it. -->
     <string name="market_open_stock">open the stock</string>
 
+    <!-- For TalkBack: the star of a stock, which is on or off, as in "BANKA in the watchlist". -->
+    <string name="market_star">%1$s in the watchlist</string>
+
+    <string name="market_tab_all">All</string>
+    <string name="market_tab_watchlist">Watchlist</string>
+
+    <string name="market_search">Search</string>
+    <string name="market_search_hint">Code or name</string>
+    <string name="market_clear_search">Clear the search</string>
+
+    <string name="market_sort_code">Code</string>
+    <string name="market_sort_change">Change</string>
+    <string name="market_sort_value">Value</string>
+    <!-- For TalkBack: what the three above do, what it says about the chosen one, and what another
+         tap on that one does, after "Double tap to". -->
+    <string name="market_sort_by_code">Sort by code</string>
+    <string name="market_sort_by_change">Sort by change</string>
+    <string name="market_sort_by_value">Sort by traded value</string>
+    <string name="market_sorted_a_to_z">Selected, from A to Z</string>
+    <string name="market_sorted_z_to_a">Selected, from Z to A</string>
+    <string name="market_sorted_highest_first">Selected, highest first</string>
+    <string name="market_sorted_lowest_first">Selected, lowest first</string>
+    <string name="market_turn_order_around">turn the order around</string>
+
+    <string name="market_watchlist_empty_title">Your watchlist is empty</string>
+    <string name="market_watchlist_empty_message">To add a stock, tap the star beside it in the tab All.</string>
+    <string name="market_no_match_title">Nothing found</string>
+    <string name="market_no_match_message">No stock has “%1$s” in its code or its name.</string>
+    <string name="market_no_match_in_watchlist_message">No stock in your watchlist has “%1$s” in its code or its name.</string>
+
     <string name="market_no_connection_title">No connection to the exchange</string>
     <string name="market_no_connection_message">The app tries again by itself. The prices appear when it is connected.</string>
     <string name="market_no_stocks_title">No stocks</string>

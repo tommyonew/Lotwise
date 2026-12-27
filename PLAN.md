@@ -110,7 +110,7 @@ How to read a slice:
 - [x] **S20 [agent] Market list.** After: S16, S19, S19a. Owns: `:feature:market`. Spec: §7 Market, §9 performance.
   - Test first: a row shows code, name, price and signed change. Changing one quote recomposes only that row.
   - Done when: they pass, loading, empty and error states exist, and phone and tablet screenshots are recorded.
-- [ ] **S21 [agent] Search, sort, watchlist.** After: S20. Owns: `:feature:market`. Spec: §7 Market.
+- [x] **S21 [agent] Search, sort, watchlist.** After: S20. Owns: `:feature:market`. Spec: §7 Market.
   - Test first: search by code and by name, each sort in both directions, a star that adds and removes, and search text that survives a recreated screen.
   - Done when: they pass, and an empty watchlist explains how to add a stock.
 - [x] **S22 [agent] Stock header and order book.** After: S16, S19, S19a. Owns: `:feature:stock`. Spec: §7 Stock.

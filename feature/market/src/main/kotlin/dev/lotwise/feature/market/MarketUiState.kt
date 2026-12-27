@@ -11,7 +11,37 @@ internal sealed interface MarketUiState {
     /** The link is down, and there has not been a price yet. */
     data object NoConnection : MarketUiState
 
-    data class Loaded(val rows: ImmutableList<MarketRow>) : MarketUiState
+    /** The exchange has nothing to trade. */
+    data object NoStocks : MarketUiState
+
+    /**
+     * The [rows] are what is left of the tab after the search, in their order. With [isTabEmpty],
+     * there is no stock in the tab at all, whatever the search is.
+     */
+    data class Loaded(
+        val view: MarketView,
+        val rows: ImmutableList<MarketRow>,
+        val isTabEmpty: Boolean = false,
+    ) : MarketUiState
+}
+
+/** What the user has chosen to see. The defaults are the start. */
+internal data class MarketView(
+    val tab: MarketTab = MarketTab.All,
+    /** As it was typed, also with spaces at its ends. */
+    val search: String = "",
+    val sort: MarketSort = MarketSort.Code,
+    val isDescending: Boolean = false,
+)
+
+internal enum class MarketTab { All, Watchlist }
+
+internal enum class MarketSort {
+    Code,
+    Change,
+
+    /** The value of all trades of the session. */
+    Value,
 }
 
 /**
@@ -20,4 +50,9 @@ internal sealed interface MarketUiState {
  * The list has its own type, because Compose does not know that the types of `:core:data` never
  * change. It would recompose every row for one new quote.
  */
-internal data class MarketRow(val code: StockCode, val name: String, val change: PriceChange)
+internal data class MarketRow(
+    val code: StockCode,
+    val name: String,
+    val change: PriceChange,
+    val isInWatchlist: Boolean,
+)
