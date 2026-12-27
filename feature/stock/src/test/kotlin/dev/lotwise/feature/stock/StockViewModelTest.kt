@@ -8,6 +8,7 @@ import dev.lotwise.core.model.Price
 import dev.lotwise.core.model.Rupiah
 import dev.lotwise.core.ui.PriceChange
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 import kotlinx.collections.immutable.persistentListOf
@@ -139,6 +140,53 @@ class StockViewModelTest {
             assertEquals(StockUiState.Loading, awaitItem())
             val shown = (awaitItem() as StockUiState.Loaded).trades.map { it.number }
             assertEquals((102L downTo 3L).toList(), shown)
+        }
+    }
+
+    @Test
+    fun `it has the last 60 candles, and does not wait for them`() = runTest {
+        repository.setStock(BANKA)
+
+        viewModel().uiState.test {
+            assertEquals(StockUiState.Loading, awaitItem())
+            assertEquals(emptyList<Candle>(), (awaitItem() as StockUiState.Loaded).candles)
+
+            val newest = candle(62, open = 1_000, high = 1_030, low = 990, close = 1_010, lots = 7)
+            repository.setCandles(BANKA, (1..61).map { candle(it) } + newest)
+            val candles = (awaitItem() as StockUiState.Loaded).candles
+            assertEquals(60, candles.size)
+            assertEquals(TRADING_TIME + 30.seconds, candles.first().start)
+            assertEquals(
+                Candle(
+                    start = TRADING_TIME + 620.seconds,
+                    open = Price(1_000),
+                    high = Price(1_030),
+                    low = Price(990),
+                    close = Price(1_010),
+                    lots = Lots(7),
+                ),
+                candles.last(),
+            )
+        }
+    }
+
+    // Otherwise the chart would be empty for a moment whenever the user comes back to the app.
+    @Test
+    fun `after a long time without the screen, the last candles are still there`() = runTest {
+        repository.setStock(BANKA)
+        repository.setCandles(BANKA, listOf(candle(1)))
+        val viewModel = viewModel()
+        viewModel.uiState.test {
+            assertEquals(StockUiState.Loading, awaitItem())
+            runCurrent()
+            assertEquals(1, (expectMostRecentItem() as StockUiState.Loaded).candles.size)
+        }
+        advanceTimeBy(1.minutes)
+
+        viewModel.uiState.test {
+            assertEquals(1, (awaitItem() as StockUiState.Loaded).candles.size)
+            runCurrent()
+            expectNoEvents()
         }
     }
 

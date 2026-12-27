@@ -83,7 +83,7 @@ class StockChangeTest {
     }
 
     @Test
-    @Config(qualifiers = "w360dp-h1000dp")
+    @Config(qualifiers = "w360dp-h1300dp")
     fun `the time zone is that of the phone when the stock is opened`() {
         market.setStock(BANKA, trades = trades(1..1))
         market.setStock(CACAO)

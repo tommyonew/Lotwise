@@ -13,6 +13,7 @@ import androidx.compose.ui.unit.roundToIntRect
 import dev.lotwise.core.data.FakeMarketRepository
 import dev.lotwise.core.data.PriceLevel
 import dev.lotwise.core.data.StockBook
+import dev.lotwise.core.data.StockCandle
 import dev.lotwise.core.data.StockQuote
 import dev.lotwise.core.data.StockTrade
 import dev.lotwise.core.data.stockDetails
@@ -61,6 +62,23 @@ fun trade(number: Int, price: Int = 1_005, second: Int = number) =
 
 /** The trades with these [numbers], from the newest to the oldest. */
 fun trades(numbers: IntRange): List<StockTrade> = numbers.reversed().map { trade(it) }
+
+/** A candle with as many lots as its [number], and as many times 10 seconds after [TRADING_TIME]. */
+fun candle(
+    number: Int,
+    open: Int = 1_000,
+    high: Int = 1_010,
+    low: Int = 995,
+    close: Int = 1_005,
+    lots: Int = number,
+) = StockCandle(
+    start = TRADING_TIME + (number * 10).seconds,
+    open = Price(open),
+    high = Price(high),
+    low = Price(low),
+    close = Price(close),
+    lots = Lots(lots),
+)
 
 /** The time zone of the phone, which is that of Jakarta until a test changes it. */
 class PhoneTimeZone : ExternalResource() {

@@ -35,7 +35,7 @@ import org.robolectric.annotation.Config
 
 /** A trade is found by its lots: number 7 has 7 of them. */
 @RunWith(AndroidJUnit4::class)
-@Config(qualifiers = "w360dp-h1000dp-xhdpi")
+@Config(qualifiers = "w360dp-h1300dp-xhdpi")
 class TradesTest {
     @get:Rule(order = 0)
     val timeZone = PhoneTimeZone()
@@ -153,8 +153,8 @@ class TradesTest {
         var newest = 50
         setTrades(1..newest)
         compose.showStock(market)
-        // The header, the book, and the title of the trades at the top edge.
-        for (index in 0..2) {
+        // The header, the chart, the book, and the title of the trades at the top edge.
+        for (index in 0..3) {
             list.performScrollToIndex(index)
             val title = bounds("Latest trades")
             val before = shownTrades()

@@ -204,5 +204,7 @@ private fun StockContentPreview() = LotwiseTheme {
         Trade(number = 2, Price(1_005), Lots(1_174), at = Instant.fromEpochSeconds(9)),
         Trade(number = 1, Price(1_000), Lots(12), at = Instant.fromEpochSeconds(5)),
     )
-    Surface { StockContent(StockUiState.Loaded(header, book, trades), {}, {}, {}) }
+    Surface {
+        StockContent(StockUiState.Loaded(header, persistentListOf(), book, trades), {}, {}, {})
+    }
 }

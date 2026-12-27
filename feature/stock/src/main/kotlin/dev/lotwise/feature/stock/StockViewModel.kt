@@ -12,6 +12,7 @@ import dev.lotwise.core.data.PriceLevel
 import dev.lotwise.core.data.StockDetails
 import dev.lotwise.core.model.StockCode
 import dev.lotwise.core.ui.PriceChange
+import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -58,6 +59,7 @@ class StockViewModel @AssistedInject constructor(
                 high = quote.high,
                 low = quote.low,
             ),
+            candles = persistentListOf(),
             book = OrderBook(bids = shown(book.bids), offers = shown(book.offers)),
             // Not sorted by time, because the clock of the phone can be set back.
             trades = trades.take(MAX_TRADES)
