@@ -86,9 +86,15 @@ class AmendViewModelTest {
             assertEquals("1000" to "10", digits)
             assertEquals(Funds.Cash(Rupiah(98_598_401), held = Rupiah(1_001_500)), form.funds)
 
+            // The other 979 lots are 98,389,500. The fee of all 98,789,000 is 148,183.5, so 148,184,
+            // and 599 of it are paid. 984 lots would cost 98,637,735.
+            viewModel.typePrice("1005")
+            assertEquals("983", viewModel.usePercent(100))
+            assertEquals(Rupiah(98_537_085), form.amounts?.total)
+            assertTrue(form.canPlace)
+
             // 7 lots at 1,005 are 703,500. The fee of all 1,103,000 is 1,654.5, so 1,655, and 599 of
             // it are paid. The 7 lots alone would have a fee of 1,055.25.
-            viewModel.typePrice("1005")
             viewModel.typeLots("11")
             assertEquals(Amounts(Rupiah(703_500), Rupiah(1_056), Rupiah(704_556)), form.amounts)
             assertTrue(form.canPlace)
@@ -248,6 +254,22 @@ class AmendViewModelTest {
             }
         }
 
+        // The second try is not sent, but the first one may have changed the order.
+        amendTest(ticket()) {
+            viewModel.typeLots("12")
+            listOf(
+                OrderAnswer.Unknown,
+                OrderAnswer.NoConnection,
+                OrderAnswer.NoConnection,
+            ).forEach {
+                place(it)
+                assertEquals(TicketMessage.MayHaveChanged, form.message)
+            }
+            viewModel.typeLots("13")
+            place(OrderAnswer.NoConnection)
+            assertEquals(TicketMessage.ChangeNotSent, form.message)
+        }
+
         val limits = OrderProblem.OutsideLimits(Price(1_020), Price(1_500))
         orders.onAmend = { OrderAnswer.Problems(persistentListOf(limits)) }
         amendTest(ticket()) {
@@ -267,26 +289,48 @@ class AmendViewModelTest {
         }
     }
 
+    @Test
+    fun `after the order has filled further, the ticket shows that and can try again`() {
+        orders.set(own(1_000, 10))
+        amendTest(ticket()) {
+            viewModel.typePrice("1005")
+            viewModel.typeLots("12")
+            place(OrderAnswer.FilledMeanwhile)
+            val filled = own(1_000, 10, fills = listOf(995 to 1))
+            orders.set(filled)
+            assertEquals("1005" to "12", digits)
+            assertEquals(filled.placed.order, form.order)
+            assertEquals(Lots(11), form.lotsLeft)
+            // 11 lots at 1,005 are 1,105,500. The fee of all 1,205,000 is 1,807.5, so 1,808, and 149
+            // for the 99,500 are paid. The 11 lots alone would have a fee of 1,658.25.
+            assertEquals(Amounts(Rupiah(1_105_500), Rupiah(1_659), Rupiah(1_107_159)), form.amounts)
+
+            place(OrderAnswer.Accepted)
+            assertTrue(state.isFinished)
+        }
+        assertEquals(List(2) { Amended(ID, 1_005, Lots(12)) }, orders.amended)
+    }
+
     // A change without an answer
 
+    /** The order can only get them because the user has sent them, whatever a later answer says. */
     @Test
-    fun `it is done as soon as the order has both numbers, unless a later answer rules that out`() {
+    fun `it is done as soon as the order has both numbers that were sent`() {
         val problem = OrderProblem.NotEnoughCash(Rupiah(1), heldByOthers = Rupiah(0))
-        mapOf(
-            OrderAnswer.Unknown to true,
-            OrderAnswer.NoConnection to true,
-            OrderAnswer.NotOpen to true,
-            OrderAnswer.Refused(RejectReason.OutsideLimits) to false,
-            OrderAnswer.FilledMeanwhile to false,
-            OrderAnswer.Problems(persistentListOf(problem)) to false,
-        ).forEach { (second, isDone) ->
+        listOf(
+            OrderAnswer.Unknown,
+            OrderAnswer.NoConnection,
+            OrderAnswer.NotOpen,
+            OrderAnswer.Refused(RejectReason.OutsideLimits),
+            OrderAnswer.FilledMeanwhile,
+            OrderAnswer.Problems(persistentListOf(problem)),
+        ).forEach { second ->
             orders.set(own(1_000, 10))
             amendTest(ticket()) {
                 viewModel.typePrice("1010")
                 viewModel.typeLots("12")
-                listOf(OrderAnswer.Unknown, second).forEach { answer ->
-                    orders.onAmend = { answer }
-                    place()
+                listOf(OrderAnswer.Unknown, second).forEach {
+                    place(it)
                     assertFalse("$second", state.isFinished)
                 }
                 listOf(own(1_010, 10), own(1_000, 12)).forEach {
@@ -294,8 +338,20 @@ class AmendViewModelTest {
                     assertFalse("$second", state.isFinished)
                 }
                 orders.set(own(1_010, 12))
-                assertEquals("$second", isDone, state.isFinished)
+                assertTrue("$second", state.isFinished)
             }
+        }
+
+        // The repository finds the 12 lots before the second try, and then the order fills further.
+        // The answer to that can be here before the 12 lots are.
+        orders.set(own(1_000, 10))
+        amendTest(ticket()) {
+            viewModel.typeLots("12")
+            place(OrderAnswer.Unknown)
+            place(OrderAnswer.FilledMeanwhile)
+            assertEquals(TicketMessage.FilledMeanwhile, form.message)
+            orders.set(own(1_000, 12, fills = listOf(1_000 to 4)))
+            assertTrue(state.isFinished)
         }
     }
 
@@ -366,12 +422,17 @@ class AmendViewModelTest {
         listOf(
             own(1_000, 10, fills = listOf(1_000 to 10)),
             own(1_000, 10, fills = listOf(1_000 to 4), state = OrderState.Cancelled),
+            // The change has not arrived, or it has and the order has ended after that.
             own(1_000, 10, state = OrderState.Expired),
+            own(1_000, 12, state = OrderState.Expired),
+            own(1_000, 12, fills = listOf(1_000 to 4), state = OrderState.Cancelled),
         ).forEach { ended ->
+            val content = TicketContent.Ended("Banka Company", ended.placed.order)
+            val savedState = SavedStateHandle()
             val answer = CompletableDeferred<OrderAnswer.ToAmend>()
             orders.onAmend = { answer.await() }
             orders.set(own(1_000, 10))
-            amendTest(ticket()) {
+            amendTest(ticket(savedState)) {
                 viewModel.typeLots("12")
                 val sent = form.copy(canEdit = false)
                 place()
@@ -379,23 +440,30 @@ class AmendViewModelTest {
                 assertEquals(sent, form)
 
                 answer.complete(OrderAnswer.NotOpen)
-                val content = TicketContent.Ended("Banka Company", ended.placed.order)
                 assertEquals(TicketUiState(content, isFinished = false), state)
                 place()
                 assertEquals(content, state.content)
             }
+            amendTest(ticket(savedState.restored())) {
+                assertEquals(TicketUiState(content, isFinished = false), state)
+            }
         }
-        assertEquals(3, orders.amended.size)
+        assertEquals(5, orders.amended.size)
+    }
 
-        // The lost change has arrived first, so the user gets what the tap was for.
-        orders.onAmend = { OrderAnswer.Unknown }
+    @Test
+    fun `a lost change that has filled is done, but not one that has expired`() = mapOf(
+        own(1_000, 12, fills = listOf(1_000 to 12)) to true,
+        own(1_000, 12, state = OrderState.Expired) to false,
+    ).forEach { (arrived, isDone) ->
         orders.set(own(1_000, 10))
         amendTest(ticket()) {
             viewModel.typeLots("12")
-            place()
-            orders.set(own(1_000, 12, fills = listOf(1_000 to 12)))
-            assertTrue(state.isFinished)
-            assertTrue("${state.content}", state.content is Form)
+            place(OrderAnswer.Unknown)
+            orders.set(arrived)
+            assertEquals(isDone, state.isFinished)
+            // The user gets what the tap was for, or reads that the order has ended.
+            assertEquals("${state.content}", isDone, state.content is Form)
         }
     }
 
@@ -421,6 +489,12 @@ class AmendViewModelTest {
         orders.setOrders(emptyList())
         val error = assertThrows(IllegalArgumentException::class.java) { amendTest(ticket()) {} }
         assertEquals("There is no order $ID", error.message)
+    }
+
+    /** One tap that gets this [answer]. */
+    private fun ShownAmend.place(answer: OrderAnswer.ToAmend) {
+        orders.onAmend = { answer }
+        place()
     }
 
     private fun ticket(

@@ -91,22 +91,41 @@ class AmendTicketTest {
         assertEquals(1, calls)
     }
 
-    /** The order changes after the last frame. So the user has tapped on the number before that. */
     @Test
-    fun `a field follows the order, and no tap sends a number that it has not shown`() {
-        orders.set(TestOrder(Side.Buy, 1_000, 10, id = "A"))
-        show()
-        orders.set(TestOrder(Side.Buy, 1_005, 10, id = "A"))
-        compose.field("Price").assertShows("1.005")
+    fun `the price follows the order, and no tap sends one that it has not shown`() =
+        assertFollows("Price", "1.005" to own(1_005, 10), "1.010" to own(1_010, 10)) {
+            compose.field("Lots").performTextReplacement("12")
+        }
 
-        compose.field("Lots").performTextReplacement("12")
+    @Test
+    fun `the lots follow the order, and no tap sends any that it has not shown`() =
+        assertFollows("Lots", "11" to own(1_000, 11), "12" to own(1_000, 12)) {
+            compose.field("Price").performTextReplacement("1010")
+        }
+
+    /**
+     * After the second change of the order, there is no new frame. So the user has tapped on the
+     * number before that.
+     */
+    private fun assertFollows(
+        field: String,
+        first: Pair<String, TestOrder>,
+        second: Pair<String, TestOrder>,
+        typeOther: () -> Unit,
+    ) {
+        orders.set(own(1_000, 10))
+        show()
+        orders.set(first.second)
+        compose.field(field).assertShows(first.first)
+
+        typeOther()
         val tap = compose.onNodeWithText("Change order").fetchSemanticsNode()
             .config[SemanticsActions.OnClick].action!!
-        val moveCursor = compose.field("Price").fetchSemanticsNode()
+        val moveCursor = compose.field(field).fetchSemanticsNode()
             .config[SemanticsActions.SetSelection].action!!
         compose.mainClock.autoAdvance = false
 
-        orders.set(TestOrder(Side.Buy, 1_010, 10, id = "A"))
+        orders.set(second.second)
         shadowOf(Looper.getMainLooper()).idle()
         compose.mainClock.scheduler.runCurrent()
         compose.runOnUiThread {
@@ -114,7 +133,7 @@ class AmendTicketTest {
             tap()
         }
         compose.mainClock.autoAdvance = true
-        compose.field("Price").assertShows("1.010")
+        compose.field(field).assertShows(second.first)
         assertEquals(emptyList<Amended>(), orders.amended)
 
         compose.onNodeWithText("Change order").performClick()
@@ -228,6 +247,8 @@ class AmendTicketTest {
         orders.set(buy("A", OrderState.Cancelled, filled = 4))
         compose.assertAllIsWhole("Cancelled", "This order can no longer be changed.", "Close")
     }
+
+    private fun own(price: Int, lots: Int) = TestOrder(Side.Buy, price, lots, id = "A")
 
     private fun show() {
         val viewModel = AmendViewModel("A", SavedStateHandle(), market, orders)
