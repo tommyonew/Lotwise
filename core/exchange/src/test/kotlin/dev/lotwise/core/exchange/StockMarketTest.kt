@@ -143,6 +143,32 @@ class StockMarketTest {
     }
 
     @Test
+    fun `the book moves before a trade only when its price is out of reach`() {
+        for (stock in STOCKS) {
+            val market = StockMarket(SEED, stock)
+            repeat(SESSION) {
+                val last = market.book
+                val step = market.step()
+                val book = step.bookBeforeTrade
+                val price = step.trade?.price
+                val bid = last.bestBid?.price
+                val offer = last.bestOffer?.price
+                when {
+                    price == null || price == bid || price == offer -> {
+                        assertEquals(last.bids.prices(), book.bids.prices())
+                        assertEquals(last.offers.prices(), book.offers.prices())
+                    }
+
+                    // Somebody buys above the old best offer, or sells below the old best bid.
+                    offer != null && price > offer -> assertEquals(price, book.bestOffer?.price)
+
+                    else -> assertEquals(price, book.bestBid?.price)
+                }
+            }
+        }
+    }
+
+    @Test
     fun `a step without a trade leaves one book`() {
         val market = StockMarket(SEED, stock(trades = 1))
         val quiet = List(100) { market.step() }.filter { it.trade == null }
