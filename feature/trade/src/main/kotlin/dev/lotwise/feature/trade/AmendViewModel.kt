@@ -123,8 +123,9 @@ class AmendViewModel @AssistedInject constructor(
         resume(Progress.Editing(message = message), sent)
 
     private fun resume(progress: Progress.Editing, sent: Sent?) {
-        // The new numbers can be there before the answer that says that it got lost.
-        if (known.value.own?.order?.has(sent) == true) return finish()
+        // The numbers can be there before this answer: it can be a lost one, or an earlier try with a
+        // lost answer has arrived.
+        if (known.value.own?.order?.has(ticket.value.sent) == true) return finish()
         update(ticket.value.copy(sent = sent, progress = progress, knownAtTap = null))
         forgetFoundProblems(known.value)
     }
