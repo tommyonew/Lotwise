@@ -15,12 +15,14 @@ import dev.lotwise.core.model.ClientOrderId
 import dev.lotwise.core.model.DailyLimits
 import dev.lotwise.core.model.Lots
 import dev.lotwise.core.model.Price
+import dev.lotwise.core.model.Rupiah
 import dev.lotwise.core.model.Side
 import dev.lotwise.core.model.StockCode
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.random.Random
 import kotlin.time.Clock
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
@@ -33,6 +35,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.currentCoroutineContext
@@ -40,6 +43,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
@@ -199,9 +203,12 @@ class SimExchangeClientTest {
             run.client.connect()
             assertEquals(Connected, run.client.link.value)
 
-            // A second time changes nothing, not even for a flow that runs.
+            // A second time changes nothing, not even for a flow that runs, or when somebody has
+            // put the clock back in the meantime.
             val reader = run.read(run.codes)
+            run.clock.offset -= 5.seconds
             run.client.connect()
+            run.clock.offset += 5.seconds
             runCurrent()
             assertNull(reader.end)
             assertEquals(Connected, run.client.link.value)
@@ -275,19 +282,20 @@ class SimExchangeClientTest {
         runTest {
             val run = connected(listOf(BUSY))
             val limits = run.limits()
-            lateinit var early: Deferred<Throwable?>
+            run.submit(request("open", Side.Buy, limits.lower, lots = 5))
+            lateinit var early: List<Deferred<Throwable?>>
 
-            // It waits for its turn on a link that breaks, and there is a new one when it comes.
+            // All wait for their turn on a link that breaks, and there is a new one when it comes.
             run.insideNextTurn {
-                val request = request("early", Side.Buy, limits.upper, lots = 5)
-                early = async(start = UNDISPATCHED) { failureOf { run.client.submit(request) } }
+                early = run.calls().map { async(start = UNDISPATCHED) { failureOf(it) } }
                 run.faults.dropLink(Duration.ZERO)
                 launch(start = UNDISPATCHED) { run.client.connect() }
             }
             run.steps(1)
-            assertTrue(early.await() is LinkDown)
+            for (failure in early.awaitAll()) assertTrue("$failure", failure is LinkDown)
             assertEquals(Connected, run.client.link.value)
-            assertNull(run.client.orderState(ClientOrderId("early")))
+            assertNull(run.client.orderState(ClientOrderId("new")))
+            assertEquals(run.twin.order("open"), run.client.orderState(ClientOrderId("open")))
 
             // The link breaks while the exchange is telling others about the order.
             run.insideNextTurn { run.faults.dropLink(Duration.ZERO) }
@@ -299,6 +307,21 @@ class SimExchangeClientTest {
             val snapshot = run.read(run.codes).events.single() as Snapshot
             assertEquals(run.twin.stocks(run.codes), snapshot.stocks)
         }
+
+    @Test
+    fun `an amend that changes nothing is accepted, and there is no event`() = runTest {
+        val run = connected(listOf(BUSY))
+        val price = run.limits().lower
+        run.client.submit(request("A", Side.Buy, price, lots = 5))
+        val reader = run.read(run.codes)
+
+        assertEquals(Accepted, run.client.amend(ClientOrderId("A"), price, Lots(5)))
+        assertEquals(Accepted, run.client.amend(ClientOrderId("A"), price, Lots(6)))
+        runCurrent()
+
+        val changes = reader.events.drop(1).map { (it as OrderChanged).order.lots }
+        assertEquals(listOf(Lots(6)), changes)
+    }
 
     @Test
     fun `a cancelled call ends as cancelled, also when the link is down`() = runTest {
@@ -328,16 +351,20 @@ class SimExchangeClientTest {
         run.client.cancel(order.clientOrderId)
         runCurrent()
         assertEquals(2, failures.size)
-        // Before it calls.
-        launch {
-            currentCoroutineContext().cancel()
-            for (call in run.calls()) failures += failureOf(call)
-            failures += failureOf { run.client.connect() }
+        // Before it calls, with the link down and then up.
+        val calls = run.calls() + { run.client.connect() }
+        repeat(2) {
+            launch {
+                currentCoroutineContext().cancel()
+                for (call in calls) failures += failureOf(call)
+            }
+            advanceTimeBy(1.seconds)
+            run.client.connect()
         }
-        runCurrent()
 
-        assertEquals(2 + run.calls().size + 1, failures.size)
+        assertEquals(2 + 2 * calls.size, failures.size)
         for (failure in failures) assertTrue("$failure", failure is CancellationException)
+        assertNull(run.client.orderState(ClientOrderId("new")))
     }
 
     @Test
@@ -379,7 +406,10 @@ class SimExchangeClientTest {
         client.connect()
 
         val codes = STOCKS.map { it.code }.toSet()
-        val snapshot = client.events(codes).first() as Snapshot
+        // Whoever asks may use the set for something else before the flow starts.
+        val asked = codes.toMutableSet()
+        val events = client.events(asked).also { asked.clear() }
+        val snapshot = events.first() as Snapshot
         assertEquals(8, snapshot.sessionId)
         assertEquals(codes, snapshot.stocks.keys)
         val candles = client.candles(code)
@@ -442,6 +472,26 @@ class SimExchangeClientTest {
         }
     }
 
+    @Test
+    fun `the link stays down until the drop is over, even when others connect all the time`() =
+        runTest {
+            val run = start(listOf(BUSY))
+
+            withContext(Dispatchers.Default) {
+                val others = List(2) {
+                    launch { while (isActive) failureOf { run.client.connect() } }
+                }
+                repeat(5_000) {
+                    run.client.connect()
+                    // Longer than the virtual time that passes meanwhile on the thread of the test.
+                    run.faults.dropLink(30.days)
+                    repeat(3) { assertEquals(Down, run.client.link.value) }
+                    run.clock.offset += 30.days
+                }
+                others.forEach { it.cancelAndJoin() }
+            }
+        }
+
     /** What an app knows that applies all events of one flow after the other. */
     private class Replica {
         private var seq = 0L
@@ -453,6 +503,9 @@ class SimExchangeClientTest {
 
         /** The stock whose book an order has just changed. */
         private var filled: StockCode? = null
+
+        /** The stocks that can start again with a quote without a trade. */
+        private val restarted = mutableSetOf<StockCode>()
 
         /** Fails for an event that is old, changes nothing or does not follow from the last one. */
         fun apply(event: MarketEvent) {
@@ -472,8 +525,13 @@ class SimExchangeClientTest {
                 }
 
                 is QuoteChanged -> change(event.code) { (quote, book, trades) ->
-                    val isNewSession = event.quote == Quote(reference = quote.price)
-                    if (!isNewSession) assertEquals(quote.after(trades.last().trade), event.quote)
+                    val expected =
+                        if (restarted.remove(event.code)) {
+                            Quote(reference = quote.price)
+                        } else {
+                            quote.after(trades.last().trade)
+                        }
+                    assertEquals(expected, event.quote)
                     StockSnapshot(event.quote, book, trades)
                 }
 
@@ -489,6 +547,8 @@ class SimExchangeClientTest {
 
                 is SessionStarted -> {
                     assertEquals(sessionId + 1, event.sessionId)
+                    // The others have the same quote as before.
+                    restarted += stocks.filterValues { it.quote.value > Rupiah(0) }.keys
                     sessionId = event.sessionId
                 }
             }
@@ -652,8 +712,12 @@ class SimExchangeClientTest {
     private suspend fun TestScope.connected(stocks: List<Stock>): Run =
         start(stocks).also { it.client.connect() }
 
+    /** The virtual time from [NOW] on, and an [offset] that a test can change. */
     private class TestClock(private val scope: TestScope) : Clock {
-        override fun now(): Instant = NOW + scope.currentTime.milliseconds
+        @Volatile
+        var offset = Duration.ZERO
+
+        override fun now(): Instant = NOW + scope.currentTime.milliseconds + offset
     }
 
     private companion object {
