@@ -83,7 +83,7 @@ How to read a slice:
 - [x] **S14 [agent] Database.** After: S07. Owns: `:core:data`. Spec: §6 tables, D-08, D-12.
   - Test first: with in-memory Room: an order and its fills give the right `Account`, and inserting the same fill twice changes nothing.
   - Done when: the four tables exist, the schema file is committed, and no column holds a balance or a profit.
-- [ ] **S15 [agent] Exchange connection.** After: S13. Owns: `:core:data`. Spec: §6 `ExchangeConnection`.
+- [x] **S15 [agent] Exchange connection.** After: S13. Owns: `:core:data`. Spec: §6 `ExchangeConnection`.
   - Test first: with virtual time and a fixed random: the waits 1, 2, 4, 8, 16, 30, 30 seconds within ±20%, a reset after a good connection, one connection for two collectors, and a close after 5 seconds without collectors.
   - Done when: they pass, and an event with an old `seq` is ignored.
 - [ ] **S16 [agent] Market data.** After: S14, S15. Owns: `:core:data`. Spec: §6 `MarketRepository`.
