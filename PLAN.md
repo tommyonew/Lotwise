@@ -44,7 +44,7 @@ How to read a slice:
 - [x] **S03 [agent] [money] Price steps.** After: S01. Owns: `:core:model`. Spec: §4.1, D-07.
   - Test first: the step table and the up/down table of §4.1. Property: for every valid price above 50, `stepUp(stepDown(p)) == p`.
   - Done when: both tables pass row by row and `Price` cannot be created from an invalid value without going through `floorToStep` or `ceilToStep`.
-- [ ] **S04 [agent] [money] Daily limits.** After: S03. Owns: `:core:model`. Spec: §4.2.
+- [x] **S04 [agent] [money] Daily limits.** After: S03. Owns: `:core:model`. Spec: §4.2.
   - Test first: the five rows of the limits table, plus references 200, 202, 5,000 and 5,025 for the band edges.
   - Done when: all rows pass, and a property test shows that both limits are always valid prices with lower ≤ reference ≤ upper.
 - [ ] **S05 [agent] [money] Fees, held cash, maximum lots.** After: S03. Owns: `:core:model`. Spec: §4.3, §4.5.
