@@ -2,6 +2,7 @@ package dev.lotwise.core.exchange
 
 import dev.lotwise.core.model.Price
 import dev.lotwise.core.model.Rupiah
+import dev.lotwise.core.model.times
 
 /**
  * What a session has done with one stock so far (SPEC.md §7).
@@ -18,4 +19,19 @@ data class Quote(
     val high: Price,
     val low: Price,
     val value: Rupiah,
-)
+) {
+    /** A session without a trade. */
+    internal constructor(reference: Price) :
+        this(reference, reference, reference, reference, reference, Rupiah(0))
+
+    internal fun after(trade: Trade): Quote {
+        val isFirst = value == Rupiah(0)
+        return copy(
+            price = trade.price,
+            open = if (isFirst) trade.price else open,
+            high = if (isFirst) trade.price else maxOf(high, trade.price),
+            low = if (isFirst) trade.price else minOf(low, trade.price),
+            value = value + trade.price * trade.lots,
+        )
+    }
+}

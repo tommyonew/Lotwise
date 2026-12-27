@@ -17,4 +17,19 @@ data class Candle(
     val low: Price,
     val close: Price,
     val lots: Lots,
-)
+) {
+    /** A candle without a trade. */
+    internal constructor(start: Instant, lastPrice: Price) :
+        this(start, lastPrice, lastPrice, lastPrice, lastPrice, Lots(0))
+
+    internal fun after(trade: Trade): Candle {
+        val isFirst = lots == Lots(0)
+        return copy(
+            open = if (isFirst) trade.price else open,
+            high = if (isFirst) trade.price else maxOf(high, trade.price),
+            low = if (isFirst) trade.price else minOf(low, trade.price),
+            close = trade.price,
+            lots = lots + trade.lots,
+        )
+    }
+}
