@@ -24,6 +24,7 @@ import dev.lotwise.core.model.StockCode
 import kotlin.random.Random
 import kotlin.time.Clock
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
@@ -300,6 +301,25 @@ class SimExchangeOrdersTest {
         // The market itself keeps the time of the clock.
         assertEquals(setOf(time), updates.filterIsInstance<Stepped>().map { it.at }.toSet())
     }
+
+    @Test
+    fun `steps and candles have the time of the clock, also when the last fill is ahead of it`() =
+        runTest {
+            val run = start(listOf(BUSY))
+            val upper = run.limits(BUSY.code).upper
+            run.exchange.submit(request("A", BUSY.code, Side.Buy, upper, lots = 1))
+            assertEquals(Filled, run.order("A")?.state)
+            run.takeUpdates()
+
+            // The last of these steps also starts a candle.
+            run.clock.slept = (-1).hours
+            steps(40)
+
+            val times = run.takeUpdates().filterIsInstance<Stepped>().map { it.at }
+            assertEquals(List(40) { NOW - 1.hours + STEP * (it + 1) }, times)
+            val candle = run.exchange.withMarket { it.candles(BUSY.code) }.last()
+            assertEquals(times.last(), candle.start)
+        }
 
     /**
      * Sends random requests to an exchange, and checks every report against the rules. It knows only
