@@ -6,6 +6,7 @@ plugins {
 
 android {
     namespace = "dev.lotwise.core.ui"
+    testFixtures.enable = true
 }
 
 dependencies {
@@ -14,4 +15,12 @@ dependencies {
     implementation(libs.kotlinx.collections.immutable)
 
     testImplementation(testFixtures(project(":core:model")))
+
+    // For the screenshot helper that every module with a screen uses.
+    testFixturesImplementation(platform(libs.androidx.compose.bom))
+    testFixturesImplementation(libs.androidx.compose.foundation)
+    testFixturesImplementation(libs.androidx.compose.material3)
+    testFixturesImplementation(libs.roborazzi)
+    testFixturesImplementation(libs.roborazzi.compose)
+    testFixturesImplementation(libs.robolectric)
 }
