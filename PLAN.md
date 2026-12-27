@@ -95,19 +95,25 @@ How to read a slice:
 - [x] **S18 [agent] [money] Recovering unknown orders.** After: S17. Owns: `:core:data`. Spec: §6 `OrderRepository`.
   - Test first: a lost reply that the exchange did receive, a request that it never received, a fill that happened while the link was down, and a process restart with one order in each open state.
   - Done when: after each case no order stays `Sending`, no fill is missing or doubled, and P1 holds.
+- [ ] **S18a [agent] [money] Fill times that always grow.** After: S18. Owns: `:core:exchange`, and in `:core:data` only comments that become wrong. Spec: §4.4, §5.3, §6. Added on 2026-12-27, see S18 in `NOTES.md`.
+  - Test first: two fills in one market step, two at the same clock reading, and one after the clock was set back each get a later time than the fill before.
+  - Done when: they pass, and the example in `NOTES.md` gives the right realised profit after a reconnect.
 
 ## M4 Screens
 
+- [ ] **S19a [agent] Repositories in the app.** After: S18. Owns: `:app`. Spec: D-09, §5.5. Added on 2026-12-27, see S20 in `NOTES.md`.
+  - Test first: with the real Hilt wiring, both repositories can be created, there is one `Clock` and one `FaultControl` for the whole app, and a repository notices when that `FaultControl` drops the link.
+  - Done when: they pass, and only one module of `:app` creates the real clock and picks the real seed.
 - [x] **S19 [agent] Theme and shared components.** After: S05. Owns: `:core:ui`. Spec: D-13, D-15, §9 accessibility.
   - Test first: the formats `Rp1.001.500`, `+1,25%` and `−0,50%`. The change text says "up 1.25 percent" to TalkBack.
   - Done when: they pass, and screenshots of the shared components exist in light, dark and 200% text.
-- [ ] **S20 [agent] Market list.** After: S16, S19. Owns: `:feature:market`. Spec: §7 Market, §9 performance.
+- [ ] **S20 [agent] Market list.** After: S16, S19, S19a. Owns: `:feature:market`. Spec: §7 Market, §9 performance.
   - Test first: a row shows code, name, price and signed change. Changing one quote recomposes only that row.
   - Done when: they pass, loading, empty and error states exist, and phone and tablet screenshots are recorded.
 - [ ] **S21 [agent] Search, sort, watchlist.** After: S20. Owns: `:feature:market`. Spec: §7 Market.
   - Test first: search by code and by name, each sort in both directions, a star that adds and removes, and search text that survives a recreated screen.
   - Done when: they pass, and an empty watchlist explains how to add a stock.
-- [ ] **S22 [agent] Stock header and order book.** After: S16, S19. Owns: `:feature:stock`. Spec: §7 Stock.
+- [ ] **S22 [agent] Stock header and order book.** After: S16, S19, S19a. Owns: `:feature:stock`. Spec: §7 Stock.
   - Test first: the header shows both daily limits, the book shows 5 levels with bars sized against the largest level, and tapping a price calls back with that price.
   - Done when: they pass, and TalkBack reads one level as one sentence.
 - [ ] **S23 [agent] Latest trades.** After: S22. Owns: `:feature:stock`. Spec: §7 Stock.
@@ -116,13 +122,13 @@ How to read a slice:
 - [ ] **S24 [agent] Candle chart.** After: S23. Owns: `:feature:stock`. Spec: §7 Stock, §5.4.
   - Test first: the pure function that turns candles and a size into shapes: highest price at the top, lowest at the bottom, a flat session drawn as a centred line, and a touch position mapped to the right candle.
   - Done when: they pass, the chart is drawn on a Compose `Canvas` without a chart library, and dragging shows one candle's values.
-- [ ] **S25 [agent] [money] Order ticket.** After: S17, S19. Owns: `:feature:trade`. Spec: §7 Ticket, §4.5.
+- [ ] **S25 [agent] [money] Order ticket.** After: S17, S19, S19a. Owns: `:feature:trade`. Spec: §7 Ticket, §4.5.
   - Test first: value, fee and total of the §4.3 example, the 25 / 50 / 75 / 100% buttons, step buttons that cross a band edge, a problem shown under its field, and two quick taps that place one order.
   - Done when: they pass for buy and sell, and a half-filled ticket survives a recreated screen.
 - [ ] **S26 [agent] Orders.** After: S18, S25. Owns: `:feature:trade`. Spec: §7 Orders.
   - Test first: Open and History tabs, cancel with a confirmation, amend that opens the ticket filled in, and the text "Checking with the exchange" for an unknown result.
   - Done when: they pass, and a partly filled order shows filled and total lots.
-- [ ] **S27 [agent] Portfolio.** After: S18, S19. Owns: `:feature:portfolio`. Spec: §7 Portfolio, §5.5.
+- [ ] **S27 [agent] Portfolio.** After: S18, S19, S19a. Owns: `:feature:portfolio`. Spec: §7 Portfolio, §5.5.
   - Test first: total value, both cash figures and both profits for a hand-computed account, updating when a price changes.
   - Done when: they pass, the debug build has the "Connection" menu, and a test in `testReleaseUnitTest` shows that the release variant does not contain it. The menu only takes callbacks, because a feature may not depend on `:core:exchange`. S28 connects them to `FaultControl`.
 - [ ] **S28 [agent] App shell.** After: S21, S24, S26, S27. Owns: `:app`. Spec: §7, §8, D-05.

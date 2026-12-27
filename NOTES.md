@@ -49,6 +49,8 @@ One of these rules in SPEC.md:
 
 Not blocked. One rare wrong profit is left, because its fix is in `:core:exchange`, which S18 does not own.
 
+**Decided** on 2026-12-27 by the human: A. It is slice S18a in `PLAN.md`.
+
 **Tried**
 
 S18 stores the fills that the app missed in the order of their time, because the profit of a sell
@@ -77,7 +79,9 @@ No other slice depends on this.
 
 ## S20 2026-12-27
 
-Blocked before the merge. The market list itself is finished and reviewed, on branch `s20` in
+**Decided** on 2026-12-27 by the human: A. It is slice S19a in `PLAN.md`, and it is merged before S20.
+
+Was blocked before the merge. The market list itself is finished and reviewed, on branch `s20` in
 `../lotwise-wt/S20`. The gate fails in `:app`, which S20 does not own.
 
 **Tried**
