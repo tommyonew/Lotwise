@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -25,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -108,7 +110,7 @@ fun OrderTicket(
         }
         if (state.isFinished) {
             val currentOnPlaced by rememberUpdatedState(onPlaced)
-            LaunchedEffect(Unit) { currentOnPlaced() }
+            LaunchedEffect(Unit) { viewModel.reportOnce(currentOnPlaced) }
         }
     }
 }
@@ -118,14 +120,16 @@ private fun TicketForm(
     form: TicketContent.Form,
     onSideChange: (Side) -> Unit,
     onPriceType: (String) -> String,
-    onPriceStep: (Step) -> Unit,
+    onPriceStep: (Step) -> String,
     onLotsType: (String) -> String,
-    onLotsStep: (Step) -> Unit,
-    onPercentClick: (Int) -> Unit,
+    onLotsStep: (Step) -> String,
+    onPercentClick: (Int) -> String,
     onPlace: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val spacing = LotwiseTheme.spacing
+    val priceField = remember { TextFieldState(form.price.digits) }
+    val lotsField = remember { TextFieldState(form.lots.digits) }
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -145,6 +149,7 @@ private fun TicketForm(
         }
         SideSwitch(form.side, form.canEdit, onSideChange)
         NumberField(
+            field = priceField,
             input = form.price,
             canEdit = form.canEdit,
             label = stringResource(R.string.trade_price),
@@ -155,6 +160,7 @@ private fun TicketForm(
             onStep = onPriceStep,
         )
         NumberField(
+            field = lotsField,
             input = form.lots,
             canEdit = form.canEdit,
             label = stringResource(R.string.trade_lots),
@@ -164,11 +170,14 @@ private fun TicketForm(
             onType = onLotsType,
             onStep = onLotsStep,
         )
-        PercentButtons(enabled = form.canEdit && form.canUsePercent, onPercentClick)
+        PercentButtons(enabled = form.canEdit && form.canUsePercent) { percent ->
+            lotsField.show(onPercentClick(percent))
+        }
         TicketSummary(form.side, form.funds, form.amounts)
         val colors = MaterialTheme.colorScheme
         form.message?.let { Notice(it.text(), colors.errorContainer, colors.onErrorContainer) }
-        if (!form.isLinkUp) {
+        // An order that is on its way or placed does not wait for the connection.
+        if (form.canEdit && !form.isLinkUp) {
             Notice(
                 text = stringResource(R.string.trade_link_down),
                 color = colors.tertiaryContainer,
@@ -306,5 +315,5 @@ private fun TicketFormPreview() = LotwiseTheme {
         canEdit = true,
         message = null,
     )
-    Surface { TicketForm(form, {}, { it }, {}, { it }, {}, {}, {}) }
+    Surface { TicketForm(form, {}, { it }, { "" }, { it }, { "" }, { "" }, {}) }
 }

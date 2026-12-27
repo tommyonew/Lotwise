@@ -56,9 +56,13 @@ internal class TicketNumbers(
 ) {
     private val limits = DailyLimits(quote.reference)
 
-    private val problems: List<OrderProblem> = checkOrder(draft, account, limits).let { found ->
-        found + answered.filter { old -> found.none { it::class == old::class } }
-    }
+    private val found = checkOrder(draft, account, limits)
+
+    /** The answered problems of a kind that is not found here as well. */
+    val onlyAnswered: List<OrderProblem> =
+        answered.filter { old -> found.none { it::class == old::class } }
+
+    private val problems = found + onlyAnswered
 
     val priceProblems: ImmutableList<OrderProblem> =
         problems.filter { it is OffStep || it is OutsideLimits }.toImmutableList()

@@ -25,7 +25,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -57,9 +56,12 @@ private const val MIN_FIELD_WIDTH = 5
 /**
  * A number that the user types, or changes with the button on each side of it. Where the text is too
  * large for that, the buttons are below it. What is wrong with the number comes last.
+ *
+ * [onType] and [onStep] return the digits that the ticket has after it, and the [field] shows them.
  */
 @Composable
 internal fun NumberField(
+    field: TextFieldState,
     input: NumberInput,
     canEdit: Boolean,
     label: String,
@@ -67,21 +69,21 @@ internal fun NumberField(
     upLabel: String,
     imeAction: ImeAction,
     onType: (String) -> String,
-    onStep: (Step) -> Unit,
+    onStep: (Step) -> String,
     modifier: Modifier = Modifier,
 ) {
     val spacing = LotwiseTheme.spacing
-    val field = @Composable { fieldModifier: Modifier ->
-        DigitsField(input, canEdit, label, imeAction, onType, fieldModifier)
+    val digits = @Composable { fieldModifier: Modifier ->
+        DigitsField(field, input, canEdit, label, imeAction, onType, fieldModifier)
     }
     val down = @Composable { buttonModifier: Modifier ->
         val isEnabled = canEdit && input.canStepDown
-        val onClick = { onStep(Step.Down) }
+        val onClick = { field.show(onStep(Step.Down)) }
         StepButton(R.drawable.trade_ic_minus, downLabel, isEnabled, onClick, buttonModifier)
     }
     val up = @Composable { buttonModifier: Modifier ->
         val isEnabled = canEdit && input.canStepUp
-        val onClick = { onStep(Step.Up) }
+        val onClick = { field.show(onStep(Step.Up)) }
         StepButton(R.drawable.trade_ic_plus, upLabel, isEnabled, onClick, buttonModifier)
     }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(spacing.small)) {
@@ -96,12 +98,12 @@ internal fun NumberField(
                     // The label sticks out of the field by half its height. This is the same gap.
                     val labelGap = MaterialTheme.typography.bodySmall.lineHeight.inDp() / 2
                     down(Modifier.padding(top = labelGap))
-                    field(Modifier.weight(1f))
+                    digits(Modifier.weight(1f))
                     up(Modifier.padding(top = labelGap))
                 }
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(spacing.small)) {
-                    field(Modifier.fillMaxWidth())
+                    digits(Modifier.fillMaxWidth())
                     Row(horizontalArrangement = Arrangement.spacedBy(spacing.small)) {
                         down(Modifier.weight(1f))
                         up(Modifier.weight(1f))
@@ -113,8 +115,14 @@ internal fun NumberField(
     }
 }
 
+/** Shows the [digits] that a button has put into the ticket. */
+internal fun TextFieldState.show(digits: String) {
+    if (text.toString() != digits) setTextAndPlaceCursorAtEnd(digits)
+}
+
 @Composable
 private fun DigitsField(
+    field: TextFieldState,
     input: NumberInput,
     canEdit: Boolean,
     label: String,
@@ -122,11 +130,6 @@ private fun DigitsField(
     onType: (String) -> String,
     modifier: Modifier,
 ) {
-    val field = remember { TextFieldState(input.digits) }
-    // What the user types is in the ticket already. This is for a number that a button has set.
-    LaunchedEffect(input.digits) {
-        if (field.text.toString() != input.digits) field.setTextAndPlaceCursorAtEnd(input.digits)
-    }
     val currentOnType by rememberUpdatedState(onType)
     val problems = input.problems.map { it.text(forTalkBack = true) }.joinToString(" ")
     OutlinedTextField(
