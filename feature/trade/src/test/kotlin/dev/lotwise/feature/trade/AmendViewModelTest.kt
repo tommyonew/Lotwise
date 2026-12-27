@@ -295,17 +295,18 @@ class AmendViewModelTest {
     /** Before a second try, the repository finds out what became of the first one. */
     @Test
     fun `a change that arrives before the next answer is done with that answer`() =
-        listOf(OrderAnswer.Unknown, OrderAnswer.FilledMeanwhile).forEach { answer ->
+        listOf(OrderAnswer.Unknown, OrderAnswer.FilledMeanwhile).forEach { result ->
+            val answer = CompletableDeferred<OrderAnswer.ToAmend>()
+            orders.onAmend = { answer.await() }
             orders.set(own(1_000, 10))
-            orders.onAmend = {
-                orders.set(own(1_000, 12))
-                answer
-            }
             amendTest(ticket()) {
                 viewModel.typeLots("12")
                 val sent = form.copy(canEdit = false)
                 place()
-                assertEquals("$answer", TicketUiState(sent, isFinished = true), state)
+                orders.set(own(1_000, 12))
+                assertEquals(TicketUiState(sent, isFinished = false), state)
+                answer.complete(result)
+                assertEquals("$result", TicketUiState(sent, isFinished = true), state)
             }
         }
 
