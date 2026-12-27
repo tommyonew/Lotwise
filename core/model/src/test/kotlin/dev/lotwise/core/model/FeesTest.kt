@@ -136,19 +136,24 @@ class FeesTest {
 
     @Test
     fun `an amount that does not fit throws instead of wrapping around`() {
-        val highest = Rupiah(Long.MAX_VALUE)
-
-        assertThrows(ArithmeticException::class.java) { buyCost(highest) }
-        assertThrows(ArithmeticException::class.java) { sellNet(highest) }
-        assertThrows(ArithmeticException::class.java) { buyCharge(highest, Price(50), Lots(1)) }
-        assertThrows(ArithmeticException::class.java) { sellProceeds(highest, Price(50), Lots(1)) }
-        assertThrows(ArithmeticException::class.java) { heldCash(highest, Price(50), Lots(1)) }
+        // 15 and 25 times 10^18 do not fit a Long either. They would wrap around to a wrong fee.
+        for (value in listOf(Rupiah(1_000_000_000_000_000_000), Rupiah(Long.MAX_VALUE))) {
+            assertOverflow { buyCost(value) }
+            assertOverflow { sellNet(value) }
+            assertOverflow { buyCharge(value, Price(50), Lots(1)) }
+            assertOverflow { sellProceeds(value, Price(50), Lots(1)) }
+            assertOverflow { heldCash(value, Price(50), Lots(1)) }
+        }
     }
 
     @Test
     fun `a negative value has no fee, because no order has one`() {
         assertThrows(IllegalArgumentException::class.java) { buyFee(Rupiah(-1)) }
         assertThrows(IllegalArgumentException::class.java) { sellFee(Rupiah(-1)) }
+    }
+
+    private fun assertOverflow(amount: () -> Rupiah) {
+        assertThrows(ArithmeticException::class.java) { amount() }
     }
 
     /** The fills of one order. About half of them are 1 lot, where rounding matters most. */
