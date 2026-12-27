@@ -80,7 +80,7 @@ How to read a slice:
 
 ## M3 Data
 
-- [ ] **S14 [agent] Database.** After: S07. Owns: `:core:data`. Spec: §6 tables, D-08, D-12.
+- [x] **S14 [agent] Database.** After: S07. Owns: `:core:data`. Spec: §6 tables, D-08, D-12.
   - Test first: with in-memory Room: an order and its fills give the right `Account`, and inserting the same fill twice changes nothing.
   - Done when: the four tables exist, the schema file is committed, and no column holds a balance or a profit.
 - [ ] **S15 [agent] Exchange connection.** After: S13. Owns: `:core:data`. Spec: §6 `ExchangeConnection`.
