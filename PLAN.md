@@ -98,7 +98,7 @@ How to read a slice:
 
 ## M4 Screens
 
-- [ ] **S19 [agent] Theme and shared components.** After: S05. Owns: `:core:ui`. Spec: D-13, D-15, §9 accessibility.
+- [x] **S19 [agent] Theme and shared components.** After: S05. Owns: `:core:ui`. Spec: D-13, D-15, §9 accessibility.
   - Test first: the formats `Rp1.001.500`, `+1,25%` and `−0,50%`. The change text says "up 1.25 percent" to TalkBack.
   - Done when: they pass, and screenshots of the shared components exist in light, dark and 200% text.
 - [ ] **S20 [agent] Market list.** After: S16, S19. Owns: `:feature:market`. Spec: §7 Market, §9 performance.
