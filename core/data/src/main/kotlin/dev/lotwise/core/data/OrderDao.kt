@@ -40,8 +40,12 @@ private fun OrderRow.toOrder(fills: List<FillRow>) = Order(
 )
 
 /**
- * The orders and their fills. A caller that reads and then writes does both inside one
- * `database.withWriteTransaction`. These transactions run one after the other.
+ * The orders and their fills.
+ *
+ * A caller whose write depends on what it has read does both inside one
+ * `database.withWriteTransaction`. These run one after the other, so nobody else writes in between.
+ * It must not wait for the exchange in there, because Room blocks a thread until the transaction
+ * ends.
  */
 @Dao
 internal abstract class OrderDao(private val database: LotwiseDatabase) {
@@ -49,6 +53,7 @@ internal abstract class OrderDao(private val database: LotwiseDatabase) {
     @Insert
     abstract suspend fun insert(order: OrderRow)
 
+    /** Replaces the row with the same id. Changes nothing when there is none. */
     @Update
     abstract suspend fun update(order: OrderRow)
 
@@ -59,12 +64,15 @@ internal abstract class OrderDao(private val database: LotwiseDatabase) {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     abstract suspend fun insertFills(fills: List<FillRow>)
 
-    // Both queries need the same transaction. Otherwise a write between them shows a filled order
-    // without its last fill.
+    // Without the transaction, a write between the two queries would show an order that does not fit
+    // its fills.
     suspend fun read(): OrdersAndFills =
         database.withReadTransaction { OrdersAndFills(orderRows(), fillRows()) }
 
-    /** What [read] gives, now and after every write to one of the two tables. */
+    /**
+     * What [read] gives now, and again after a write to one of the two tables. For writes that
+     * follow each other quickly, it can be there only once.
+     */
     fun observe(): Flow<OrdersAndFills> =
         database.invalidationTracker.createFlow("orders", "fills").map { read() }
 
@@ -72,9 +80,9 @@ internal abstract class OrderDao(private val database: LotwiseDatabase) {
     protected abstract suspend fun orderRows(): List<OrderRow>
 
     // Not by time: the phone's clock can be set back, and then a sell would come before its buy.
-    // SQLite gives each new row a higher rowid than all rows of the table have. So this is the
-    // order of the inserts, as long as nobody runs VACUUM, which may number the rows again, and a
-    // migration that copies the table does it in this order.
+    // SQLite gives a new row a higher rowid than every row that is there, so this is the order of
+    // the inserts. Two things could break it, and nothing here does them: VACUUM can number the
+    // rows again, and a migration can copy the table in another order.
     @Query("SELECT * FROM fills ORDER BY rowid")
     protected abstract suspend fun fillRows(): List<FillRow>
 }
