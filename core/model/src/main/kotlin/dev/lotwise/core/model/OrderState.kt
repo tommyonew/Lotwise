@@ -31,6 +31,9 @@ enum class OrderState {
             Filled, Cancelled, Expired, Rejected -> true
         }
 
+    /** Whether the exchange has the order and can still fill it. Only then can it be amended. */
+    val isAtExchange: Boolean get() = this == Open || this == Partial
+
     /** Whether the order holds cash (a buy) or lots (a sell) for what is not filled yet. */
     val holdsCashOrLots: Boolean get() = !isFinal
 }

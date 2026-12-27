@@ -37,9 +37,12 @@ sealed interface OrderProblem {
 /**
  * Every problem of [draft], in the order of SPEC.md §4.5. The order may be sent when there is none.
  *
- * [limits] are those of the stock of the draft. An order that the draft amends must be from the
- * same moment as [account]. This throws when the account does not hold what that order holds, but
- * never because of a price or a number of lots.
+ * [limits] are those of the stock of the draft. This never throws because of a price or a number of
+ * lots.
+ *
+ * An order that the draft amends must be from the same moment as [account]. If it is older, a fill
+ * can make its own hold too large here. This throws only when the account holds less than that order
+ * alone.
  */
 fun checkOrder(draft: OrderDraft, account: Account, limits: DailyLimits): List<OrderProblem> =
     listOfNotNull(
@@ -58,21 +61,22 @@ fun checkOrder(draft: OrderDraft, account: Account, limits: DailyLimits): List<O
 fun maxOrderLots(draft: OrderDraft, account: Account): Lots {
     // This asks the check itself, so the two cannot disagree. More lots never need less, so a
     // binary search finds the last number that is enough.
-    val filled = draft.replaced?.filledLots ?: Lots(0)
-    var most = filled.value
+    var most = draft.filledLots.value
     var tooMany = MOST_LOTS + 1
     while (tooMany - most > 1) {
         val middle = (most + tooMany) / 2
         if (notEnough(draft, Lots(middle), account) == null) most = middle else tooMany = middle
     }
-    return if (most > filled.value) Lots(most) else Lots(0)
+    return if (most > draft.filledLots.value) Lots(most) else Lots(0)
 }
 
 /** The order that an amend replaces. A new order replaces none. */
 private val OrderDraft.replaced: Order? get() = (this as? OrderDraft.Amend)?.order
 
+private val OrderDraft.filledLots: Lots get() = replaced?.filledLots ?: Lots(0)
+
 private fun lotsOutOfRange(draft: OrderDraft): OrderProblem? {
-    val lowest = (draft.replaced?.filledLots ?: Lots(0)) + Lots(1)
+    val lowest = draft.filledLots + Lots(1)
     val highest = Lots(MOST_LOTS)
     return if (draft.lots in lowest..highest) null else OrderProblem.LotsOutOfRange(lowest, highest)
 }
@@ -91,12 +95,11 @@ private fun outsideLimits(price: Int, limits: DailyLimits): OrderProblem? =
         OrderProblem.OutsideLimits(limits.lower, limits.upper)
     }
 
-/** The problem when [draft] had these [lots]: too little cash for a buy, too few lots for a sell. */
+/** The problem if [draft] had these [lots]: too little cash for a buy, too few lots for a sell. */
 private fun notEnough(draft: OrderDraft, lots: Lots, account: Account): OrderProblem? {
     val replaced = draft.replaced
-    val filled = replaced?.filledLots ?: Lots(0)
     // Fewer lots than are filled need nothing. They are a problem of the range.
-    val remaining = maxOf(lots, filled) - filled
+    val remaining = maxOf(lots, draft.filledLots) - draft.filledLots
 
     return when (draft.side) {
         Side.Buy -> {

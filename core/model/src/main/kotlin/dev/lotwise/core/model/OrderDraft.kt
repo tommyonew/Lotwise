@@ -25,12 +25,12 @@ sealed interface OrderDraft {
     /**
      * A new price or new lots for [order], which must be as it is now. The stock and the side are
      * those of the order, so a draft cannot contradict them. The constructor throws when the order is
-     * not [OrderState.Open] or [OrderState.Partial].
+     * not at the exchange.
      */
     data class Amend(val order: Order, override val price: Int, override val lots: Lots) :
         OrderDraft {
         init {
-            require(order.state == OrderState.Open || order.state == OrderState.Partial) {
+            require(order.state.isAtExchange) {
                 "An order that is ${order.state} cannot be amended"
             }
         }
