@@ -16,6 +16,8 @@ import org.jetbrains.kotlin.gradle.dsl.KotlinAndroidProjectExtension
 internal val BYTECODE = JavaVersion.VERSION_17
 
 private const val BUILD_LOGIC_TEST = ":build-logic:test"
+private val ROBORAZZI_COPY_TASK = Regex("(finalizeTest|restoreOutputDir)Roborazzi.*")
+private val ROBORAZZI_RECORD_TASK = Regex("(record|verifyAndRecord)Roborazzi.+")
 
 /** What every Android module shares. `:app` calls it too, because it is not a library. */
 fun Project.configureAndroid(android: CommonExtension) {
@@ -77,11 +79,22 @@ private fun Project.configureScreenshots() {
         outputDir.set(layout.projectDirectory.dir("src/test/screenshots"))
         compare.outputDir.set(layout.buildDirectory.dir("outputs/roborazzi"))
     }
+    // Roborazzi takes its output folder for build output and copies the images of earlier or cached
+    // runs back into it. Ours is source, where a deleted image would return that way.
+    tasks.named { ROBORAZZI_COPY_TASK.matches(it) }.configureEach { enabled = false }
+    // So only the test itself writes an image, and a test that records has to run every time.
+    tasks.withType<Test>().configureEach {
+        outputs.upToDateWhen { !recordsScreenshots() }
+        outputs.doNotCacheIf("it records screenshots") { recordsScreenshots() }
+    }
     dependencies {
         "testImplementation"(libs["roborazzi"])
         "testImplementation"(libs["roborazzi-compose"])
     }
 }
+
+private fun Project.recordsScreenshots(): Boolean =
+    gradle.taskGraph.allTasks.any { it.project == this && ROBORAZZI_RECORD_TASK.matches(it.name) }
 
 /** One test JVM at a time, with at most 1 GB, so that the build fits a computer with 8 GB. */
 internal fun Project.configureTestJvm() {
