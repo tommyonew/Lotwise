@@ -18,10 +18,12 @@ import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasImeAction
 import androidx.compose.ui.test.hasText
@@ -187,8 +189,11 @@ class MarketControlsTest {
         compose.mainClock.autoAdvance = false
 
         type(AnnotatedString("u"))
-        shadowOf(Looper.getMainLooper()).idle()
-        compose.mainClock.scheduler.runCurrent()
+        // From the field to the view model and back, but not into a frame yet.
+        repeat(3) {
+            shadowOf(Looper.getMainLooper()).idle()
+            compose.mainClock.scheduler.runCurrent()
+        }
         owner.lifecycle.currentState = Lifecycle.State.CREATED
         type(AnnotatedString("n"))
         compose.mainClock.advanceTimeByFrame()
@@ -292,6 +297,8 @@ class MarketControlsTest {
                 ?: node.config.getOrNull(SemanticsProperties.Text)?.map { it.text }
             assertTrue("$node", label.orEmpty().any { it.isNotBlank() })
         }
+        // A smaller star would take these touches from the row beside it.
+        compose.star("BANKA").assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
     }
 
     @Composable

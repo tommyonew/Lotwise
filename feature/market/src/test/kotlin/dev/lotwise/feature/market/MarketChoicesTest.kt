@@ -116,6 +116,10 @@ class MarketChoicesTest {
         marketTest(viewModel()) {
             viewModel.chooseSort(Change)
             assertEquals(listOf("BANKA", "AGRIX"), codes)
+
+            repository.setPrice("AGRIX", 50_000, reference = 50_000)
+            repository.setPrice("BANKA", 40_000, reference = 45_000)
+            assertEquals(listOf("AGRIX", "BANKA"), codes)
         }
     }
 

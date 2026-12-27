@@ -153,6 +153,8 @@ class MarketViewModelTest {
         }
         repository.setPrice("BANKA", 1_005)
         marketTest(viewModel(slow)) {
+            assertEquals(loaded(banka), state)
+
             viewModel.setStar(StockCode("BANKA"), isInWatchlist = true)
             assertEquals(loaded(banka), state)
             viewModel.setStar(StockCode("BANKA"), isInWatchlist = false)

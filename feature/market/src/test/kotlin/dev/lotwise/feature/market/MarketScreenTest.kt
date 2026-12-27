@@ -1,6 +1,9 @@
 package dev.lotwise.feature.market
 
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.SemanticsActions
@@ -15,6 +18,7 @@ import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertLeftPositionInRootIsEqualTo
 import androidx.compose.ui.test.assertTopPositionInRootIsEqualTo
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
@@ -30,11 +34,13 @@ import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.roundToIntRect
+import androidx.lifecycle.SavedStateHandle
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.lotwise.core.data.FakeMarketRepository
 import dev.lotwise.core.data.MarketRepository
 import dev.lotwise.core.data.stockInfo
 import dev.lotwise.core.model.StockCode
+import dev.lotwise.core.ui.LotwiseTheme
 import kotlin.time.Instant
 import kotlinx.collections.immutable.persistentListOf
 import org.junit.Assert.assertEquals
@@ -141,14 +147,18 @@ class MarketScreenTest {
 
     @Test
     @Config(qualifiers = "w360dp-h500dp")
-    fun `the tabs start below the top bar, and the list ends above the bottom one`() {
+    fun `the bars of the app cover nothing, and the list goes on behind the one at the bottom`() {
         val codes = ('A'..'Z').map { "STOK$it" }
         val market = marketOf(*codes.toTypedArray())
         codes.forEach { market.setPrice(it, 1_005) }
-        compose.showMarket(market, PaddingValues(top = 50.dp, bottom = 80.dp))
+        val bars = PaddingValues(start = 30.dp, top = 50.dp, end = 40.dp, bottom = 80.dp)
+        compose.showMarket(market, bars)
 
         compose.onNodeWithText("All").assertTopPositionInRootIsEqualTo(50.dp)
-        // The list goes on behind the bar at the bottom.
+            .assertLeftPositionInRootIsEqualTo(30.dp)
+        compose.onNodeWithText("STOKA").assertLeftPositionInRootIsEqualTo(30.dp)
+        // Beside the star, there are 4 dp of free space.
+        assertEquals(316.dp, compose.star("STOKA").getBoundsInRoot().right)
         val list = compose.onNode(hasScrollToIndexAction())
         assertEquals(500.dp, list.getBoundsInRoot().bottom)
 
@@ -187,6 +197,29 @@ class MarketScreenTest {
     @Config(qualifiers = "w360dp-h400dp")
     fun `a market without stocks is in the middle of the space that the bars leave free`() =
         assertInTheMiddleOfTheFreeSpace(marketWithoutStocks(), "No stocks")
+
+    @Test
+    fun `a message instead of rows is in the middle of the space that the bars leave free`() {
+        val market = marketOf("BANKA")
+        market.setPrice("BANKA", 1_005)
+        val viewModel = MarketViewModel(SavedStateHandle(), market)
+        var bars by mutableStateOf(PaddingValues())
+        compose.setContent {
+            LotwiseTheme { MarketScreen({}, contentPadding = bars, viewModel = viewModel) }
+        }
+
+        fun assertIsInTheMiddle(title: String) {
+            bars = PaddingValues()
+            val top = compose.onNodeWithText(title).getBoundsInRoot().top
+            bars = PaddingValues(bottom = 100.dp)
+            val movedUp = top - compose.onNodeWithText(title).getBoundsInRoot().top
+            assertTrue("$movedUp", movedUp in 49.dp..51.dp)
+        }
+        compose.searchField().performTextInput("xyz")
+        assertIsInTheMiddle("Nothing found")
+        compose.onNodeWithText("Watchlist").performClick()
+        assertIsInTheMiddle("Your watchlist is empty")
+    }
 
     @Test
     @Config(qualifiers = "w360dp-h800dp", fontScale = 2f)
