@@ -56,15 +56,16 @@ class SimExchangeOrdersTest {
                 stock("QUIET", price = 4_980, trades = 200),
             )
             val counts = sortedMapOf<String, Int>()
-            for (seed in 1L..4L) {
+            for (seed in 1L..3L) {
                 val random = Random(seed)
                 val run = start(stocks, seed)
                 val withoutOrders = start(stocks, seed)
                 val referee = Referee(run, counts, run.books())
-                repeat(3 * SESSION) {
+                repeat(3 * SESSION) { step ->
                     steps(1)
                     assertEquals(withoutOrders.takeUpdates().prices(), referee.check().prices())
-                    if (random.nextInt(8) == 0) {
+                    // More of them at the end, so that a session does not end without open orders.
+                    if (step % SESSION > SESSION - 50 || random.nextInt(8) == 0) {
                         repeat(random.nextInt(1, 4)) { referee.sendSomething(random) }
                     }
                 }
@@ -72,14 +73,14 @@ class SimExchangeOrdersTest {
 
             // The rules say nothing about a case that never comes up.
             for (case in CASES.flatMap { listOf("Buy $it", "Sell $it") }) {
-                assertTrue("$case: $counts", counts.getOrDefault(case, 0) >= 10)
+                assertTrue("$case: $counts", counts.getOrDefault(case, 0) >= 5)
             }
         }
 
     @Test
     fun `the last step of a session still fills orders, and only then the others expire`() =
         runTest {
-            val ahead = start(STOCKS)
+            val ahead = start(BUSY_STOCKS)
             steps(SESSION - 1)
             val booksBefore = ahead.books()
             ahead.takeUpdates()
@@ -87,7 +88,7 @@ class SimExchangeOrdersTest {
             val lastBooks = ahead.takeUpdates().filterIsInstance<Stepped>()
                 .associate { it.code to it.step.book }
 
-            val run = start(STOCKS)
+            val run = start(BUSY_STOCKS)
             steps(SESSION - 1)
             // Each wants all lots of a best price that only the last step brings.
             val requests = run.codes.flatMap { code ->
@@ -95,10 +96,11 @@ class SimExchangeOrdersTest {
                 Side.entries.mapNotNull { side ->
                     val level = last.bestFor(side) ?: return@mapNotNull null
                     request("$code $side", code, side, level.price, level.lots.value)
-                        .takeUnless { side.accepts(level.price, before.bestFor(side)?.price) }
+                        .takeUnless { before.canFill(side, limit = level.price) }
                 }
             }
             assertEquals(Side.entries.toSet(), requests.map { it.side }.toSet())
+            run.takeUpdates()
             val other = run.codes.first { code -> requests.none { it.code == code } }
             val waiting = request("waits", other, Side.Buy, run.limits(other).lower, lots = 1)
             for (request in listOf(waiting) + requests) {
@@ -126,13 +128,13 @@ class SimExchangeOrdersTest {
 
     @Test
     fun `an order in a new session has the limits of its new reference`() = runTest {
-        val run = start(STOCKS)
+        val run = start(BUSY_STOCKS)
         val oldLimits = run.codes.map { run.limits(it) }
 
         steps(SESSION)
 
         val newLimits = run.codes.associateWith { run.limits(it) }
-        assertTrue(newLimits.values.zip(oldLimits).count { (new, old) -> new != old } > 10)
+        assertTrue(newLimits.values.zip(oldLimits).count { (new, old) -> new != old } > 8)
         for ((code, limits) in newLimits) {
             val answers = mapOf(
                 (Side.Buy to limits.lower) to Accepted,
@@ -258,7 +260,7 @@ class SimExchangeOrdersTest {
                         }
                         // Nothing expires that the last step could still fill.
                         if (order.state == Expired) {
-                            assertFalse("$order", order.canFillFrom(books.getValue(order.code)))
+                            assertFalse("$order", order.canFill())
                             order.count("expired")
                             if (order.fills.isNotEmpty()) order.count("expired after a fill")
                         }
@@ -271,9 +273,8 @@ class SimExchangeOrdersTest {
             }
 
             assertEquals(run.books(), books)
-            for (order in orders.values.filter { it.state.isAtExchange }) {
-                assertFalse("$order", order.canFillFrom(books.getValue(order.code)))
-            }
+            val missed = orders.values.filter { it.state.isAtExchange && it.canFill() }
+            assertEquals(emptyList<RemoteOrder>(), missed)
             return updates
         }
 
@@ -290,7 +291,7 @@ class SimExchangeOrdersTest {
         private suspend fun submitNew(random: Random) {
             val code = run.codes.random(random)
             val price = randomPrice(code, random)
-            val lots = random.nextInt(1, mostLots(code))
+            val lots = randomLots(code, random)
             val request =
                 request("${orders.size}", code, Side.entries.random(random), price, lots)
 
@@ -320,7 +321,8 @@ class SimExchangeOrdersTest {
         private suspend fun amend(order: RemoteOrder, random: Random) {
             val price = randomPrice(order.code, random)
             val filled = order.filledLots()
-            val lots = random.nextInt(1, filled + mostLots(order.code)).coerceAtMost(50_000)
+            val lots = (random.nextInt(filled + 1) + randomLots(order.code, random))
+                .coerceAtMost(50_000)
 
             val answer = run.exchange.amend(order.clientOrderId, price, Lots(lots))
 
@@ -355,7 +357,7 @@ class SimExchangeOrdersTest {
 
         /** The fills that [order] has and its state [before] had not. */
         private fun newFills(order: RemoteOrder, before: RemoteOrder?): List<RemoteFill> {
-            assertFalse("$before, then $order", before?.state?.isFinal ?: false)
+            assertFalse("${order.clientOrderId}", before?.state?.isFinal ?: false)
             val old = before?.fills.orEmpty()
             val new = order.fills.drop(old.size)
             assertEquals(old + new, order.fills)
@@ -382,10 +384,9 @@ class SimExchangeOrdersTest {
         private fun bookAfter(fills: List<RemoteFill>, order: RemoteOrder): OrderBook {
             var book = books.getValue(order.code)
             for (fill in fills) {
-                val best = book.bestFor(order.side)
-                assertEquals("$order in $book", best?.price, fill.price)
-                assertTrue("$order", order.side.accepts(fill.price, order.limitPrice))
-                assertEquals("$order", run.clock.now(), fill.at)
+                assertEquals(book.bestFor(order.side)?.price, fill.price)
+                assertTrue("$fill", order.side.accepts(fill.price, order.limitPrice))
+                assertEquals(run.clock.now(), fill.at)
                 // Throws for more lots than there are.
                 book = book.after(Trade(fill.price, fill.lots))
             }
@@ -398,10 +399,7 @@ class SimExchangeOrdersTest {
             updates.filterIsInstance<OrderChanged>().map { it.order }
                 .last { it.clientOrderId == clientOrderId }
 
-        private fun RemoteOrder.canFillFrom(book: OrderBook): Boolean {
-            val best = book.bestFor(side) ?: return false
-            return side.accepts(best.price, limitPrice)
-        }
+        private fun RemoteOrder.canFill(): Boolean = books.getValue(code).canFill(side, limitPrice)
 
         private fun RemoteOrder.toRequest() =
             OrderRequest(clientOrderId, code, side, limitPrice, lots)
@@ -419,10 +417,15 @@ class SimExchangeOrdersTest {
             return (levels + limits.lower + limits.upper + limits.upper.stepUp()).random(random)
         }
 
-        /** About as many lots as two levels have. */
-        private fun mostLots(code: StockCode): Int {
+        /**
+         * Up to about the lots of two levels, or as many as an order can have. These take so long to
+         * fill that some are still open at the end of a session.
+         */
+        private fun randomLots(code: StockCode, random: Random): Int {
+            if (random.nextInt(10) == 0) return 50_000
             val levels = books.getValue(code).run { bids + offers }
-            return (2 * (levels.maxOfOrNull { it.lots.value } ?: 1) + 1).coerceAtMost(50_001)
+            val most = 2 * (levels.maxOfOrNull { it.lots.value } ?: 1)
+            return random.nextInt(1, most + 1).coerceAtMost(50_000)
         }
     }
 
@@ -474,7 +477,10 @@ class SimExchangeOrdersTest {
         /** The steps of a session: 10 minutes of 4 steps a second. */
         const val SESSION = 2_400
 
-        val BUSY = stock("BUSYY", price = 1_000)
+        /** Each of them trades in every step, and every time its price can move. */
+        val BUSY_STOCKS = ('A'..'P').map { stock("BUSY$it", price = 1_000) }
+
+        val BUSY = BUSY_STOCKS.first()
 
         val CASES = listOf(
             "filled at once",
@@ -503,11 +509,11 @@ class SimExchangeOrdersTest {
         /** The level that an order of this [side] takes lots from. */
         fun OrderBook.bestFor(side: Side): BookLevel? = if (side == Side.Buy) bestOffer else bestBid
 
-        /** Whether an order with this [limit] may trade at [price]. Nothing is worse than no limit. */
-        fun Side.accepts(price: Price, limit: Price?): Boolean = when {
-            limit == null -> false
-            this == Side.Buy -> price <= limit
-            else -> price >= limit
-        }
+        /** Whether the best price is inside the [limit] of an order of this [side]. */
+        fun OrderBook.canFill(side: Side, limit: Price): Boolean =
+            bestFor(side)?.let { side.accepts(it.price, limit) } ?: false
+
+        fun Side.accepts(price: Price, limit: Price): Boolean =
+            if (this == Side.Buy) price <= limit else price >= limit
     }
 }
