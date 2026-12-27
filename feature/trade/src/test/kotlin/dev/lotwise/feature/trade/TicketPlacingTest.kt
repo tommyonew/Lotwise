@@ -96,13 +96,14 @@ class TicketPlacingTest {
         orders.onPlace = { answer.await() }
         ticketTest(ticket()) {
             viewModel.typeLots("5")
+            val sent = form
             viewModel.place()
             // Not even before the ticket shows that the order is on its way.
-            assertNothingChanges()
+            assertNothingChanges(sent)
 
             answer.complete(OrderAnswer.Accepted)
             assertTrue(state.isFinished)
-            assertNothingChanges()
+            assertNothingChanges(sent)
         }
     }
 
@@ -410,8 +411,7 @@ class TicketPlacingTest {
     private fun draft(side: Side, price: Int, lots: Int) =
         OrderDraft.New(BANKA, side, price, Lots(lots))
 
-    private fun ShownTicket.assertNothingChanges() {
-        val before = viewModel.uiState.value.content as TicketContent.Form
+    private fun ShownTicket.assertNothingChanges(sent: TicketContent.Form) {
         viewModel.setSide(Sell)
         viewModel.typePrice("1010")
         viewModel.typeLots("9")
@@ -420,7 +420,6 @@ class TicketPlacingTest {
             viewModel.stepLots(it)
         }
         viewModel.usePercent(100)
-        assertFalse(form.canEdit)
-        assertEquals(before.copy(canEdit = false), form)
+        assertEquals(sent.copy(canEdit = false), form)
     }
 }

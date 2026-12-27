@@ -113,10 +113,12 @@ internal class ShownTicket(val viewModel: TicketViewModel, private val test: Tes
     }
 }
 
-/** Runs the [block] while the ticket is on the screen. */
+/** Runs the [block] while the ticket is on the screen, after it has shown what is known so far. */
+@OptIn(ExperimentalCoroutinesApi::class)
 internal fun ticketTest(viewModel: TicketViewModel, block: suspend ShownTicket.() -> Unit) =
     runTest {
         viewModel.uiState.test {
+            runCurrent()
             ShownTicket(viewModel, this@runTest).block()
             cancelAndIgnoreRemainingEvents()
         }
