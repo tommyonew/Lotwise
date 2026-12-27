@@ -68,6 +68,7 @@ internal class Market(
         for ((code, listing) in listings) {
             val step = listing.step()
             updates += MarketUpdate.Stepped(code, step, listing.quote)
+            // After the trade of the market, so the user gets only lots that are left in this book.
             orders.match(code, now, updates::add)
         }
 
