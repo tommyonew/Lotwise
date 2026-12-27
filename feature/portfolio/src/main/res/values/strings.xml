@@ -19,7 +19,7 @@
     <string name="portfolio_no_connection">No connection to the exchange. The values appear when it is back.</string>
 
     <string name="portfolio_positions">Positions</string>
-    <string name="portfolio_no_positions">You do not own a stock yet. Open one and buy it.</string>
+    <string name="portfolio_no_positions">You do not own any stocks. Open one and buy it.</string>
     <!-- Lots and last price, as in "10 lots at 1.005". Not a plural resource: Android picks its form
          by the rules of the phone's language, and Indonesian would give "1 lots". -->
     <string name="portfolio_lot_at_price">1 lot at %1$s</string>
