@@ -96,6 +96,9 @@ class AmendTicketTest {
     fun `a field follows the order, and no tap sends a number that it has not shown`() {
         orders.set(TestOrder(Side.Buy, 1_000, 10, id = "A"))
         show()
+        orders.set(TestOrder(Side.Buy, 1_005, 10, id = "A"))
+        compose.field("Price").assertShows("1.005")
+
         compose.field("Lots").performTextReplacement("12")
         val tap = compose.onNodeWithText("Change order").fetchSemanticsNode()
             .config[SemanticsActions.OnClick].action!!
