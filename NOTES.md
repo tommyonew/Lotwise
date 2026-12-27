@@ -117,3 +117,37 @@ S21 waits for S20. S22 to S27 can be built and reviewed meanwhile, but not merge
 
 - S22 (stock header and order book) is finished and reviewed, on branch `s22` in `../lotwise-wt/S22`. In a
   throwaway copy with S20, S22 and such a module together, the full gate passed.
+
+## S19a 2026-12-27
+
+Not blocked, and no slice waits for this. The gate can still fail by chance in `:core:data`, and the fix
+is in `build-logic`, which no open slice owns.
+
+**Tried**
+
+The first merge of S20 failed the gate on `main` and was undone. S20 was not the cause. Lint of the unit
+tests also reads the Java code that KSP and Hilt generate for them, but the Android plugin does not tell
+Gradle about it. So KSP can rewrite that code while lint reads it. S19a now sets the order in
+`app/build.gradle.kts`. Before that, 2 of 18 runs with a delayed KSP failed in `:app`. After it, 10 of 10
+passed.
+
+**Failure**
+
+`:core:data` has the same race. 2 of 8 runs with a delayed KSP failed there:
+
+```
+Unexpected failure during lint analysis of DataModuleTest.kt
+```
+
+It needs a build in which both tasks really run. In most builds they come from the cache.
+
+**Needs**
+
+A decision who may change `build-logic`:
+
+- **A (recommended).** A small slice moves the block from `app/build.gradle.kts` into `configureAndroid`
+  in `SharedConfiguration.kt`. Then the order holds in every Android module, also in GitHub CI.
+- **B.** Leave it. If `lintAnalyzeDebugUnitTest` fails with a missing generated file, run the gate again.
+
+Until then, the lead runs `kspDebugUnitTestKotlin hiltJavaCompileDebugUnitTest` as its own build before
+each gate on `main`. The gate then finds that code finished, and every check still runs.
