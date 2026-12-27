@@ -82,10 +82,11 @@ class DataModuleTest {
             assertEquals(repository.stocks.map { it.code }.toSet(), live.value?.keys)
             assertEquals(null, live.downSince)
 
-            // Every collector starts anew, and none of them may see the old prices as live.
+            // Every collector starts anew, and none of them may see the old prices as live. On two
+            // threads, that goes wrong about once in 1,000 times.
             faults.dropLink(1.hours)
             repository.quotes.first { it.downSince != null }
-            repeat(200) {
+            repeat(5_000) {
                 assertEquals(NOON, repository.quotes.first { it.value != null }.downSince)
             }
 

@@ -15,14 +15,15 @@ import kotlin.random.Random
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.plus
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -42,7 +43,7 @@ class StoredExchangeClientTest {
     @Test
     fun `a new process starts from the prices and after the sessions of the last one`() =
         runTest(dispatcher) {
-            val old = AppProcess(STOCKS.take(2))
+            val old = AppProcess(this, STOCKS.take(2))
             val (first, second) = STOCKS.map { it.code }
             old.repository.addToWatchlist(second)
             val quotes = record(old.repository.quotes)
@@ -56,7 +57,7 @@ class StoredExchangeClientTest {
             old.end()
 
             // The third stock is new, so it has no last price.
-            val new = AppProcess(STOCKS.take(3))
+            val new = AppProcess(this, STOCKS.take(3))
             assertEquals(setOf(second), new.repository.watchlist.first())
             assertEquals(prices.rows(sessionId = 2), new.database.market.lastPrices().toSet())
             val expected = SimExchangeClient(SEED, 6, clock, prices, stocks = STOCKS.take(3))
@@ -67,7 +68,7 @@ class StoredExchangeClientTest {
 
     @Test
     fun `the first process starts with session 1 and the start prices`() = runTest(dispatcher) {
-        val app = AppProcess(STOCKS.take(2))
+        val app = AppProcess(this, STOCKS.take(2))
         val expected = SimExchangeClient(SEED, 1, clock, stocks = STOCKS.take(2))
         backgroundScope.launch { expected.run() }
 
@@ -78,8 +79,8 @@ class StoredExchangeClientTest {
     @Test
     fun `one exchange runs for the whole process and saves the last prices of each session`() =
         runTest(dispatcher) {
-            val app = AppProcess(STOCKS.take(3))
-            val saver = launch { app.repository.saveLastPricesAtSessionEnds() }
+            val app = AppProcess(this, STOCKS.take(3))
+            val saver = backgroundScope.launch { app.repository.saveLastPricesAtSessionEnds() }
             advanceTimeBy(9.minutes)
             assertEquals(emptyList<LastPriceRow>(), app.database.market.lastPrices())
             advanceTimeBy(1.minutes + 30.seconds)
@@ -104,7 +105,7 @@ class StoredExchangeClientTest {
     @Test
     fun `the link is that of the exchange, and a drop makes the quotes stale`() =
         runTest(dispatcher) {
-            val app = AppProcess(STOCKS.take(1))
+            val app = AppProcess(this, STOCKS.take(1))
             assertEquals(LinkState.Down, app.exchange.link.value)
             val quotes = record(app.repository.quotes)
             advanceTimeBy(1.minutes)
@@ -121,8 +122,10 @@ class StoredExchangeClientTest {
         }
 
     /** What the app creates in a process. All of them have the same file. */
-    private inner class AppProcess(stocks: List<Stock>) {
-        private val scope = CoroutineScope(dispatcher + Job())
+    private inner class AppProcess(test: TestScope, stocks: List<Stock>) {
+        // As background work of the test. Otherwise a test that fails before the end would run the
+        // exchange for ever.
+        private val scope = test.backgroundScope + Job(test.backgroundScope.coroutineContext.job)
         val database = openDatabase("test.db", dispatcher)
         val faults = FaultControl(clock)
         val exchange = StoredExchangeClient(database.market, scope, SEED, clock, faults, stocks)

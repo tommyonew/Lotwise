@@ -33,11 +33,13 @@ import kotlinx.collections.immutable.ImmutableMap
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.persistentMapOf
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -255,14 +257,16 @@ class MarketRepositoryTest {
             val second = record(repository.candles(CODE))
             assertEquals(0, client.candleRequests)
             client.send(snapshot(1))
-            advanceTimeBy(2_500.milliseconds)
+            advanceTimeBy(2_300.milliseconds)
+            client.send(QuoteChanged(2, CODE, quote(1_005)))
+            advanceTimeBy(200.milliseconds)
             // The link can break before the events tell it.
             client.candlesFail = true
             advanceTimeBy(1.seconds)
             client.candlesFail = false
             client.reconnect()
             advanceTimeBy(2.seconds)
-            client.send(snapshot(2))
+            client.send(snapshot(3))
             advanceTimeBy(1_500.milliseconds)
 
             // Each request gets a candle with one lot more, and nobody asks twice for the two.
@@ -277,6 +281,36 @@ class MarketRepositoryTest {
             second.job.cancel()
             advanceTimeBy(1.minutes)
             assertEquals(5, client.candleRequests)
+        }
+
+    @Test
+    fun `a collector that hangs holds up nobody and then gets only the newest values`() =
+        runTest(dispatcher) {
+            val repository = repository()
+            val goOn = Job()
+            val slowQuotes = record(repository.quotes.onEach { goOn.join() })
+            val slowCandles = record(repository.candles(CODE).onEach { goOn.join() })
+            val quotes = record(repository.quotes)
+            val candles = record(repository.candles(CODE))
+            client.send(snapshot(1))
+            for (i in 1..5) {
+                advanceTimeBy(1.seconds)
+                client.send(QuoteChanged(1L + i, CODE, quote(1_000 + 5 * i)))
+            }
+            assertEquals(live(1_025, 1_000), quotes.last)
+            assertEquals(6, candles.last.single().lots.value)
+
+            // It hangs with the first value that it got, and what came in between is old.
+            goOn.complete()
+            runCurrent()
+            val expected = listOf(quotes.updates.first().second, quotes.last)
+            assertEquals(expected, slowQuotes.updates.map { it.second })
+            assertEquals(
+                listOf(1, 6),
+                slowCandles.updates.map { (_, it) ->
+                    it.single().lots.value
+                },
+            )
         }
 
     @Test
