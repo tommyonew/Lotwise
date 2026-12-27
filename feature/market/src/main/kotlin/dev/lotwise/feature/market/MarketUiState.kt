@@ -11,9 +11,16 @@ internal sealed interface MarketUiState {
     /** The link is down, and there has not been a price yet. */
     data object NoConnection : MarketUiState
 
+    /** The exchange has nothing to trade. */
+    data object NoStocks : MarketUiState
+
+    /**
+     * The [rows] are what is left of the tab after the search, in their order. With [isTabEmpty],
+     * there is no stock in the tab at all, whatever the search is.
+     */
     data class Loaded(
+        val view: MarketView,
         val rows: ImmutableList<MarketRow>,
-        val view: MarketView = MarketView(),
         val isTabEmpty: Boolean = false,
     ) : MarketUiState
 }
@@ -21,6 +28,7 @@ internal sealed interface MarketUiState {
 /** What the user has chosen to see. The defaults are the start. */
 internal data class MarketView(
     val tab: MarketTab = MarketTab.All,
+    /** As it was typed, also with spaces at its ends. */
     val search: String = "",
     val sort: MarketSort = MarketSort.Code,
     val isDescending: Boolean = false,
@@ -28,7 +36,13 @@ internal data class MarketView(
 
 internal enum class MarketTab { All, Watchlist }
 
-internal enum class MarketSort { Code, Change, Value }
+internal enum class MarketSort {
+    Code,
+    Change,
+
+    /** The value of all trades of the session. */
+    Value,
+}
 
 /**
  * One stock of the list. The last price is in [change].
@@ -40,5 +54,5 @@ internal data class MarketRow(
     val code: StockCode,
     val name: String,
     val change: PriceChange,
-    val isInWatchlist: Boolean = false,
+    val isInWatchlist: Boolean,
 )
