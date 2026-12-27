@@ -17,6 +17,7 @@ import dev.lotwise.core.model.Rupiah
 import dev.lotwise.core.model.Side
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
@@ -26,7 +27,6 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -55,18 +55,52 @@ class OrderRecoveryTimingTest {
     @Test
     fun `a fill between two answers comes before the later fill of another order`() =
         runTest(dispatcher) {
-            val repository = startWithBuyAndSell()
-            exchange.has(OPEN_BUY, OPEN_SELL)
-            val answer = exchange.state
-            exchange.state = { id ->
-                // Right after the first answer, first the buy fills and then the sell.
-                answer(id).also { exchange.has(FILLED_BUY, FILLED_SELL) }
+            // The app asks for the buy and then for the sell, and does that again until nothing is new.
+            for (answersBefore in 0..4) {
+                val database = openDatabase(queryContext = dispatcher)
+                val exchange = ScriptedExchange(VirtualClock(dispatcher.scheduler))
+                val repository = startWithBuyAndSell(exchange, database)
+                var answers = 0
+                exchange.state = { id ->
+                    // After so many answers, first the buy fills and then the sell.
+                    val hasFilled = answers++ >= answersBefore
+                    val buy = if (hasFilled) FILLED_BUY else OPEN_BUY
+                    val sell = if (hasFilled) FILLED_SELL else OPEN_SELL
+                    if (id == A) buy else sell
+                }
+
+                exchange.tellSnapshot()
+                repository.now()
+                // Nothing new for the app, unless both have filled after its last question.
+                exchange.tell(FILLED_BUY)
+                exchange.tell(FILLED_SELL)
+
+                val profit = repository.now().account.realisedProfit
+                assertEquals("After $answersBefore answers", Rupiah(45_675), profit)
+                database.close()
             }
-
-            exchange.tellSnapshot()
-
-            assertEquals(Rupiah(45_675), repository.now().account.realisedProfit)
         }
+
+    @Test
+    fun `nobody sees only a part of what the answers change`() = runTest(dispatcher) {
+        // On real threads, because in virtual time nobody can come between two writes.
+        val database = openDatabase()
+        val repository =
+            startOrders(exchange, database, dispatcher, threads = Dispatchers.Default)
+        val ids = List(100) { orderId("$it") }
+        for (id in ids) assertEquals(Accepted, repository.place(id, buy(1_000, 1)))
+        val filled = ids.map { remote(it, OrderState.Filled, 1_000, 1, fill(1, 1_000, 1)) }
+        exchange.has(*filled.toTypedArray())
+
+        exchange.tellSnapshot()
+
+        // An order that is still open but has all of its fills makes toOrders throw.
+        do {
+            val states = database.orders.read().toOrders().map { it.state }.distinct()
+            assertEquals(1, states.size)
+        } while (states.single() == OrderState.Open)
+        database.close()
+    }
 
     @Test
     fun `missing fills are stored in the order in which they happened`() = runTest(dispatcher) {
@@ -226,29 +260,41 @@ class OrderRecoveryTimingTest {
 
     @Test
     fun `a request waits until all answers are there and stored`() = runTest(dispatcher) {
-        val repository = start()
-        repository.place(A, buy(1_000, 10))
-        val isAnswered = CompletableDeferred<Unit>()
-        exchange.state = {
-            isAnswered.await()
-            remote(A, OrderState.Open, 1_000, 10)
+        val amended = remote(A, OrderState.Open, 995, 20)
+        // The app asks after a new connection, and at an event that does not fit an unclear order.
+        for (makeItAsk in listOf<(ScriptedExchange) -> Unit>(
+            { it.tellSnapshot() },
+            { it.tell(amended) },
+        )) {
+            val database = openDatabase(queryContext = dispatcher)
+            val exchange = ScriptedExchange(VirtualClock(dispatcher.scheduler))
+            val repository = startOrders(exchange, database, dispatcher)
+            repository.place(A, buy(1_000, 10))
+            database.whileFull { repository.amend(A, 995, Lots(20)) }
+            // Only the first answer takes long.
+            val isAnswered = CompletableDeferred<Unit>()
+            var answers = 0
+            exchange.state = {
+                if (answers++ == 0) isAnswered.await()
+                amended
+            }
+            makeItAsk(exchange)
+            runCurrent()
+            // No transaction waits for the exchange, so everybody else can write.
+            val written = async { database.withWriteTransaction { } }
+            runCurrent()
+            assertTrue(written.isCompleted)
+
+            // Otherwise the answers from before this amend would bring the old price and lots back.
+            val next = async { repository.amend(A, 990, Lots(30)) }
+            runCurrent()
+            isAnswered.complete(Unit)
+
+            assertEquals(Accepted, next.await())
+            val order = repository.now().order("a").order
+            assertEquals(Price(990) to Lots(30), order.limitPrice to order.lots)
+            database.close()
         }
-        exchange.tellSnapshot()
-        runCurrent()
-        // No transaction waits for the exchange, so everybody else can write.
-        val written = async { database.withWriteTransaction { } }
-        runCurrent()
-        assertTrue(written.isCompleted)
-
-        // Otherwise the answers from before the amend would bring the old price and lots back.
-        val amended = async { repository.amend(A, 995, Lots(20)) }
-        runCurrent()
-        assertFalse(amended.isCompleted)
-
-        isAnswered.complete(Unit)
-        assertEquals(Accepted, amended.await())
-        val order = repository.now().order("a").order
-        assertEquals(Price(995) to Lots(20), order.limitPrice to order.lots)
     }
 
     private suspend fun TestScope.start() = startOrders(exchange, database, dispatcher)
