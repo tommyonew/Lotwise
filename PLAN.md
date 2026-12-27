@@ -107,7 +107,7 @@ How to read a slice:
 - [x] **S19 [agent] Theme and shared components.** After: S05. Owns: `:core:ui`. Spec: D-13, D-15, §9 accessibility.
   - Test first: the formats `Rp1.001.500`, `+1,25%` and `−0,50%`. The change text says "up 1.25 percent" to TalkBack.
   - Done when: they pass, and screenshots of the shared components exist in light, dark and 200% text.
-- [ ] **S20 [agent] Market list.** After: S16, S19, S19a. Owns: `:feature:market`. Spec: §7 Market, §9 performance.
+- [x] **S20 [agent] Market list.** After: S16, S19, S19a. Owns: `:feature:market`. Spec: §7 Market, §9 performance.
   - Test first: a row shows code, name, price and signed change. Changing one quote recomposes only that row.
   - Done when: they pass, loading, empty and error states exist, and phone and tablet screenshots are recorded.
 - [ ] **S21 [agent] Search, sort, watchlist.** After: S20. Owns: `:feature:market`. Spec: §7 Market.
