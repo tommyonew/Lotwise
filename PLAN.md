@@ -50,7 +50,7 @@ How to read a slice:
 - [x] **S05 [agent] [money] Fees, held cash, maximum lots.** After: S03. Owns: `:core:model`. Spec: §4.3, §4.5.
   - Test first: the three worked examples of §4.3 and the 998-lot example of §4.5. Property: splitting an order into any number of fills gives the same total fee.
   - Done when: the examples and the property pass, and `maxLots + 1` never fits the cash.
-- [ ] **S06 [agent] Order states.** After: S03. Owns: `:core:model`. Spec: §4.6.
+- [x] **S06 [agent] Order states.** After: S03. Owns: `:core:model`. Spec: §4.6.
   - Test first: a table of every state with every event, saying the next state or "throws".
   - Done when: the whole table passes, and lots already filled survive a cancel and an expiry.
 - [ ] **S07 [agent] [money] Account.** After: S05, S06. Owns: `:core:model`. Spec: §4.4.
