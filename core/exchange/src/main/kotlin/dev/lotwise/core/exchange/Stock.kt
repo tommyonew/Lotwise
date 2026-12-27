@@ -15,7 +15,13 @@ data class Stock(
     val sector: Sector,
     val startPrice: Price,
     internal val tradesPer1000Steps: Int,
-)
+) {
+    init {
+        require(tradesPer1000Steps in 1..1_000) {
+            "A stock cannot trade in $tradesPer1000Steps of 1,000 steps"
+        }
+    }
+}
 
 enum class Sector {
     Agriculture,
