@@ -84,19 +84,26 @@ class StockMarketTest {
 
     @Test
     fun `when one side is empty at a limit, the stock trades on the other side`() {
-        var (withoutBids, withoutOffers) = List(2) { 0 }
-        forEachTrade { _, before, trade, _ ->
-            if (before.bids.isEmpty()) {
-                withoutBids++
-                assertEquals(before.bestOffer?.price, trade.price)
-            }
-            if (before.offers.isEmpty()) {
-                withoutOffers++
-                assertEquals(before.bestBid?.price, trade.price)
-            }
+        // A session soon leaves its limit. The first steps of 1,000 sessions hold many such trades.
+        fun oneSidedSteps(limit: Int) = (1L..1_000L).flatMap { seed ->
+            val market = StockMarket(seed, stock(price = 1_000), price = Price(limit))
+            List(10) { market.step() }
+                .filter { it.bookBeforeTrade.run { bids.isEmpty() || offers.isEmpty() } }
         }
 
-        assertTrue("$withoutBids, $withoutOffers", withoutBids >= 20 && withoutOffers >= 20)
+        val withoutBids = oneSidedSteps(limit = 850)
+        assertTrue("${withoutBids.size}", withoutBids.size >= 100)
+        for (step in withoutBids) {
+            assertEquals(Price(850), step.bookBeforeTrade.bestOffer?.price)
+            assertEquals(Price(850), step.trade?.price)
+        }
+
+        val withoutOffers = oneSidedSteps(limit = 1_250)
+        assertTrue("${withoutOffers.size}", withoutOffers.size >= 100)
+        for (step in withoutOffers) {
+            assertEquals(Price(1_250), step.bookBeforeTrade.bestBid?.price)
+            assertEquals(Price(1_250), step.trade?.price)
+        }
     }
 
     @Test
