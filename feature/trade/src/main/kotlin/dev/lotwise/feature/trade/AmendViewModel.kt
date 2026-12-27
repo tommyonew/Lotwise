@@ -1,7 +1,6 @@
 package dev.lotwise.feature.trade
 
 import androidx.lifecycle.SavedStateHandle
-import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
@@ -33,8 +32,6 @@ import kotlinx.coroutines.launch
 /**
  * The ticket that changes the price or the lots of the open order with this id, which is not a
  * [ClientOrderId], because Hilt cannot pass on a value class.
- *
- * Everything here runs on the main thread, so a tap sees what the one before it has done.
  */
 @HiltViewModel(assistedFactory = AmendViewModel.Factory::class)
 class AmendViewModel @AssistedInject constructor(
@@ -42,7 +39,7 @@ class AmendViewModel @AssistedInject constructor(
     private val savedState: SavedStateHandle,
     private val market: MarketRepository,
     private val orders: OrderRepository,
-) : ViewModel() {
+) : TicketEditor() {
     private val id = ClientOrderId(id)
 
     private val ticket = MutableStateFlow(
@@ -67,36 +64,27 @@ class AmendViewModel @AssistedInject constructor(
         KnownOrder(Latest(null, null), null),
     )
 
-    internal val uiState: StateFlow<TicketUiState> =
+    override val uiState: StateFlow<TicketUiState> =
         combine(known.onEach(::forgetFoundProblems), ticket, ::toUiState).stateIn(
             viewModelScope,
             SharingStarted.WhileSubscribed(5_000),
             TicketUiState(TicketContent.Loading, isFinished = false),
         )
 
-    private var isReported = false
+    /** From the tap on, this does not change any more. */
+    private val knownNow get() = ticket.value.knownAtTap ?: known.value
 
-    /** The digits of the price in the ticket now, which can be newer than the last state. */
-    internal val priceDigits: String get() = ticket.value.run { priceOf(knownNow.own?.order) }
+    override val priceDigits get() = ticket.value.priceOf(knownNow.own?.order)
 
-    internal val lotsDigits: String get() = ticket.value.run { lotsOf(knownNow.own?.order) }
+    override val lotsDigits get() = ticket.value.lotsOf(knownNow.own?.order)
 
-    // All that changes a number returns what the ticket has then, and the field shows that at once.
-    // If it waited for the next state, it could show another number than the one that a tap sends.
+    override val numbersNow get() = numbers(knownNow, ticket.value)
 
-    internal fun typePrice(text: String) = editPrice(digitsOf(text))
+    override fun setPrice(digits: String) = edit { it.copy(price = digits) }
 
-    internal fun typeLots(text: String) = editLots(digitsOf(text))
+    override fun setLots(digits: String) = edit { it.copy(lots = digits) }
 
-    internal fun stepPrice(step: Step) = editPrice(numbersNow?.priceAfter(step)?.run { "$value" })
-
-    internal fun stepLots(step: Step) = editLots(numbersNow?.lotsAfter(step)?.run { "$value" })
-
-    /** Sets the lots to this [percent] of the most that are possible. */
-    internal fun usePercent(percent: Int) = editLots(numbersNow?.lotsFor(percent)?.run { "$value" })
-
-    /** Sends the numbers in the ticket, unless some are on their way or the order has ended. */
-    internal fun place() {
+    override fun place() {
         val now = ticket.value
         val draft = numbersNow?.draft ?: return
         if (now.progress !is Progress.Editing) return
@@ -124,31 +112,7 @@ class AmendViewModel @AssistedInject constructor(
         }
     }
 
-    /** Calls [onDone] the first time only, as in the ticket for a new order. */
-    internal fun reportOnce(onDone: () -> Unit) {
-        if (isReported) return
-        isReported = true
-        onDone()
-    }
-
-    private val knownNow get() = ticket.value.knownAtTap ?: known.value
-
-    private val numbersNow get() = numbers(knownNow, ticket.value)
-
-    private fun editPrice(digits: String?): String {
-        if (digits != null && digits != priceDigits) edit { it.copy(price = digits) }
-        return priceDigits
-    }
-
-    private fun editLots(digits: String?): String {
-        if (digits != null && digits != lotsDigits) edit { it.copy(lots = digits) }
-        return lotsDigits
-    }
-
-    /**
-     * What the user does is lost while a change is on its way. Another number ends all messages, and
-     * the user is then no longer waiting for the numbers that were sent.
-     */
+    /** After another number, the user is no longer waiting for those that were sent. */
     private fun edit(change: (Change) -> Change) {
         val now = ticket.value
         if (now.progress !is Progress.Editing) return
@@ -176,13 +140,9 @@ class AmendViewModel @AssistedInject constructor(
     private fun finish() =
         update(ticket.value.copy(progress = Progress.Finished, knownAtTap = knownNow))
 
-    /** As in the ticket for a new order, an answered problem that is found here is not needed. */
     private fun forgetFoundProblems(known: KnownOrder) {
-        val progress = ticket.value.progress as? Progress.Editing ?: return
-        val left = numbers(known, ticket.value)?.onlyAnswered ?: return
-        if (left != progress.problems) {
-            update(ticket.value.copy(progress = progress.copy(problems = left)))
-        }
+        val now = ticket.value
+        update(now.copy(progress = now.progress.withoutFound(numbers(known, now))))
     }
 
     private fun update(ticket: Change) {
@@ -233,7 +193,7 @@ class AmendViewModel @AssistedInject constructor(
         if (quote == null || !order.state.isAtExchange) return null
         val price = ticket.priceOf(order)
         val draft = OrderDraft.Amend(order, price.toNumber(), Lots(ticket.lotsOf(order).toNumber()))
-        val answered = (ticket.progress as? Progress.Editing)?.problems.orEmpty()
+        val answered = ticket.progress.answered
         return TicketNumbers(draft, hasPrice = price.isNotEmpty(), quote, account, answered)
     }
 

@@ -9,10 +9,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -21,12 +17,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.lotwise.core.model.ClientOrderId
 import dev.lotwise.core.model.Lots
 import dev.lotwise.core.model.Order
-import dev.lotwise.core.ui.ErrorState
-import dev.lotwise.core.ui.LoadingState
 import dev.lotwise.core.ui.LotwiseTheme
 
 /**
@@ -45,41 +38,7 @@ fun AmendTicket(
     viewModel: AmendViewModel = hiltViewModel<AmendViewModel, AmendViewModel.Factory>(
         key = id.value,
     ) { it.create(id.value) },
-) {
-    key(viewModel) {
-        val state by viewModel.uiState.collectAsStateWithLifecycle()
-        when (val content = state.content) {
-            TicketContent.Loading -> LoadingState(modifier)
-
-            TicketContent.NoConnection -> ErrorState(
-                title = stringResource(R.string.trade_no_connection_title),
-                message = stringResource(R.string.trade_no_connection_message),
-                modifier = modifier,
-            )
-
-            is TicketContent.Form -> TicketForm(
-                form = content,
-                onSideChange = {},
-                onPriceType = viewModel::typePrice,
-                onPriceStep = viewModel::stepPrice,
-                onLotsType = viewModel::typeLots,
-                onLotsStep = viewModel::stepLots,
-                onPercentClick = viewModel::usePercent,
-                onPlace = viewModel::place,
-                priceNow = viewModel::priceDigits,
-                lotsNow = viewModel::lotsDigits,
-                modifier = modifier,
-            )
-
-            is TicketContent.Ended ->
-                EndedOrder(content, onClose = { viewModel.reportOnce(onDone) }, modifier)
-        }
-        if (state.isFinished) {
-            val currentOnDone by rememberUpdatedState(onDone)
-            LaunchedEffect(Unit) { viewModel.reportOnce(currentOnDone) }
-        }
-    }
-}
+) = TicketScreen(viewModel, onDone, modifier)
 
 /** The side of the [order], which cannot change, and how much of it is filled. */
 @Composable
@@ -100,7 +59,7 @@ internal fun OrderLine(order: Order) = FlowRow(
 }
 
 @Composable
-private fun EndedOrder(ended: TicketContent.Ended, onClose: () -> Unit, modifier: Modifier) =
+internal fun EndedOrder(ended: TicketContent.Ended, onClose: () -> Unit, modifier: Modifier) =
     TicketColumn(modifier) {
         TicketHeader(ended.order.code, ended.name)
         OrderLine(ended.order)

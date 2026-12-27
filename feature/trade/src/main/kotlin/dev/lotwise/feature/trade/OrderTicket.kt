@@ -86,6 +86,15 @@ fun OrderTicket(
     viewModel: TicketViewModel = hiltViewModel<TicketViewModel, TicketViewModel.Factory>(
         key = "${code.value} $side ${price?.value}",
     ) { it.create(code.value, side, price?.value) },
+) = TicketScreen(viewModel, onPlaced, modifier, onSideChange = viewModel::setSide)
+
+/** One of the two tickets. It calls [onDone] once, when there is nothing left to do in it. */
+@Composable
+internal fun TicketScreen(
+    viewModel: TicketEditor,
+    onDone: () -> Unit,
+    modifier: Modifier,
+    onSideChange: (Side) -> Unit = {},
 ) {
     key(viewModel) {
         val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -100,7 +109,7 @@ fun OrderTicket(
 
             is TicketContent.Form -> TicketForm(
                 form = content,
-                onSideChange = viewModel::setSide,
+                onSideChange = onSideChange,
                 onPriceType = viewModel::typePrice,
                 onPriceStep = viewModel::stepPrice,
                 onLotsType = viewModel::typeLots,
@@ -112,12 +121,12 @@ fun OrderTicket(
                 modifier = modifier,
             )
 
-            // Only the ticket for a change has an order that can end.
-            is TicketContent.Ended -> Unit
+            is TicketContent.Ended ->
+                EndedOrder(content, onClose = { viewModel.reportOnce(onDone) }, modifier)
         }
         if (state.isFinished) {
-            val currentOnPlaced by rememberUpdatedState(onPlaced)
-            LaunchedEffect(Unit) { viewModel.reportOnce(currentOnPlaced) }
+            val currentOnDone by rememberUpdatedState(onDone)
+            LaunchedEffect(Unit) { viewModel.reportOnce(currentOnDone) }
         }
     }
 }
@@ -127,7 +136,7 @@ fun OrderTicket(
  * [form], when the order of the ticket has just changed.
  */
 @Composable
-internal fun TicketForm(
+private fun TicketForm(
     form: TicketContent.Form,
     onSideChange: (Side) -> Unit,
     onPriceType: (String) -> String,
