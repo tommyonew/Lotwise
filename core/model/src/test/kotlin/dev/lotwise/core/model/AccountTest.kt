@@ -87,15 +87,11 @@ class AccountTest {
             val stock = order("stock", Side.Buy, OrderState.Filled, filled = 10)
             val buy = order("buy", Side.Buy, state, filled)
             val sell = order("sell", Side.Sell, state, filled)
-            val fills = if (filled ==
-                0
-            ) {
-                emptyList()
-            } else {
-                listOf("buy", "sell").map { fill(it, filled) }
-            }
+            val fills = listOf("stock" to 10, "buy" to filled, "sell" to filled)
+                .filter { (_, lots) -> lots > 0 }
+                .map { (id, lots) -> fill(id, lots) }
 
-            val account = Account.of(listOf(stock, buy, sell), listOf(fill("stock", 10)) + fills)
+            val account = Account.of(listOf(stock, buy, sell), fills)
 
             // 10 lots at 1,000 cost 1,001,500, and 4 of them 400,600.
             val held = if (holds) 1_001_500L - filled * 100_150L else 0
@@ -136,8 +132,9 @@ class AccountTest {
         trades.sell(lots = 10, price = 1_200)
         trades.fill("later", lots = 10, price = 1_100)
 
-        // The same trades as in the first test, but this sell is before the second buy. It removes
-        // all of 1,001,500, so the profit is 1,197,000 − 1,001,500. The cash is the same.
+        // The trades of "buy, buy at another price, sell half", but with the sell before the second
+        // buy. It removes all of 1,001,500, so the profit is 1,197,000 − 1,001,500. The cash is the
+        // same as there.
         assertAccount(cash = 99_093_850, lots = 10, basis = 1_101_650, realised = 195_500)
     }
 
@@ -179,6 +176,10 @@ class AccountTest {
         assertEquals(Rupiah(98_500), account.unrealisedProfit(CODE, Price(1_100)))
         assertEquals(Rupiah(-1_500), account.unrealisedProfit(CODE, Price(1_000)))
         assertEquals(Rupiah(98_500), account.position(CODE).unrealisedProfit(Price(1_100)))
+
+        // Lots that an open sell holds are still in the position.
+        trades.open("sell", Side.Sell, lots = 4, limit = 1_200)
+        assertEquals(Rupiah(98_500), account.unrealisedProfit(CODE, Price(1_100)))
     }
 
     @Test
