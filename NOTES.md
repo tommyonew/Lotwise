@@ -74,3 +74,37 @@ A decision whether to fix it, in a small slice that owns `:core:exchange`:
 - **B.** Leave it and accept the rare wrong profit.
 
 No other slice depends on this.
+
+## S20 2026-12-27
+
+Blocked before the merge. The market list itself is finished and reviewed, on branch `s20` in
+`../lotwise-wt/S20`. The gate fails in `:app`, which S20 does not own.
+
+**Tried**
+
+The full gate on `s20`. `MarketViewModel` is the first `@HiltViewModel` that gets a repository. From
+then on, Hilt checks everything that the repositories need, and `:app` does not provide it yet.
+
+**Failure**
+
+`:app:hiltJavaCompileDebug` reports `[Dagger/MissingBinding]` three times:
+
+- `@ExchangeSeed java.lang.Long`
+- `kotlin.time.Clock`
+- `dev.lotwise.core.exchange.FaultControl`
+
+The plan leaves this to S28. But S28 comes after S21, S24, S26 and S27, and each of them, like S20, has
+a view model with a repository. None of them can pass the gate before `:app` provides the three, so the
+order in the plan cannot work.
+
+**Needs**
+
+A decision who may make this change in `:app`:
+
+- **A (recommended).** A small extra slice that owns `:app` and is merged before S20. It adds one Hilt
+  module with the real clock, a random seed and one `FaultControl`, as D-09 says, and a test that Hilt
+  can build both repositories. S28 keeps everything else. In a throwaway copy of `s20` with such a module,
+  the full gate passed.
+- **B.** S20 makes the same change itself, as an exception to its folder.
+
+S21 waits for S20. S22 to S27 can be built and reviewed meanwhile, but not merged.
