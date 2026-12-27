@@ -47,7 +47,7 @@ How to read a slice:
 - [x] **S04 [agent] [money] Daily limits.** After: S03. Owns: `:core:model`. Spec: §4.2.
   - Test first: the five rows of the limits table, plus references 200, 202, 5,000 and 5,025 for the band edges.
   - Done when: all rows pass, and a property test shows that both limits are always valid prices with lower ≤ reference ≤ upper.
-- [ ] **S05 [agent] [money] Fees, held cash, maximum lots.** After: S03. Owns: `:core:model`. Spec: §4.3, §4.5.
+- [x] **S05 [agent] [money] Fees, held cash, maximum lots.** After: S03. Owns: `:core:model`. Spec: §4.3, §4.5.
   - Test first: the three worked examples of §4.3 and the 998-lot example of §4.5. Property: splitting an order into any number of fills gives the same total fee.
   - Done when: the examples and the property pass, and `maxLots + 1` never fits the cash.
 - [ ] **S06 [agent] Order states.** After: S03. Owns: `:core:model`. Spec: §4.6.
