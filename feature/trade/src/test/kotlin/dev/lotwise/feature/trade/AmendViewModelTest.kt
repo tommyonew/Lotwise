@@ -268,6 +268,7 @@ class AmendViewModelTest {
         mapOf(
             OrderAnswer.Unknown to true,
             OrderAnswer.NoConnection to true,
+            OrderAnswer.NotOpen to true,
             OrderAnswer.Refused(RejectReason.OutsideLimits) to false,
             OrderAnswer.FilledMeanwhile to false,
             OrderAnswer.Problems(persistentListOf(problem)) to false,
@@ -291,20 +292,22 @@ class AmendViewModelTest {
         }
     }
 
+    /** Before a second try, the repository finds out what became of the first one. */
     @Test
-    fun `a change that arrives before the lost answer is done with that answer`() {
-        orders.set(own(1_000, 10))
-        orders.onAmend = {
-            orders.set(own(1_000, 12))
-            OrderAnswer.Unknown
+    fun `a change that arrives before the next answer is done with that answer`() =
+        listOf(OrderAnswer.Unknown, OrderAnswer.FilledMeanwhile).forEach { answer ->
+            orders.set(own(1_000, 10))
+            orders.onAmend = {
+                orders.set(own(1_000, 12))
+                answer
+            }
+            amendTest(ticket()) {
+                viewModel.typeLots("12")
+                val sent = form.copy(canEdit = false)
+                place()
+                assertEquals("$answer", TicketUiState(sent, isFinished = true), state)
+            }
         }
-        amendTest(ticket()) {
-            viewModel.typeLots("12")
-            val sent = form.copy(canEdit = false)
-            place()
-            assertEquals(TicketUiState(sent, isFinished = true), state)
-        }
-    }
 
     @Test
     fun `after another number, the user is no longer waiting for the old ones`() {
@@ -341,6 +344,11 @@ class AmendViewModelTest {
         }
         // It has arrived in the meantime. That needs no quote.
         amendTest(ticket(savedState.restored(), market = market())) { assertTrue(state.isFinished) }
+
+        val otherState = SavedStateHandle()
+        amendTest(ticket(otherState)) { viewModel.typePrice("1015") }
+        orders.set(own(1_000, 11))
+        amendTest(ticket(otherState.restored())) { assertEquals("1015" to "11", digits) }
     }
 
     // What is not there yet, or no longer
