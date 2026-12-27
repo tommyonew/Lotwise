@@ -5,6 +5,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -42,6 +43,7 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.withKeyDown
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.SavedStateHandle
@@ -53,6 +55,7 @@ import dev.lotwise.core.data.RejectReason
 import dev.lotwise.core.data.stockInfo
 import dev.lotwise.core.model.Lots
 import dev.lotwise.core.model.OrderDraft
+import dev.lotwise.core.model.OrderState
 import dev.lotwise.core.model.Side
 import dev.lotwise.core.model.Side.Buy
 import dev.lotwise.core.model.Side.Sell
@@ -394,15 +397,20 @@ class TicketScreenTest {
     fun `two clicks before the next frame place one order`() {
         orders.onPlace = { answer.await() }
         show()
-        compose.mainClock.autoAdvance = false
-        repeat(2) { compose.onNodeWithText("Buy 1 lot").performClick() }
+        val click = compose.onNodeWithText("Buy 1 lot").fetchSemanticsNode()
+            .config[SemanticsActions.OnClick].action!!
+        val type = compose.field("Lots").fetchSemanticsNode()
+            .config[SemanticsActions.SetText].action!!
+
+        // In one go on the main thread, so there cannot be a frame in between.
+        compose.runOnUiThread {
+            click()
+            click()
+            type(AnnotatedString("7"))
+        }
+        compose.field("Lots").assertShows("1")
         assertEquals(listOf(OrderDraft.New(BANKA, Buy, 1_000, Lots(1))), drafts())
 
-        // The field is still open, but the order has 1 lot.
-        compose.field("Lots").performTextReplacement("7")
-        compose.field("Lots").assertShows("1")
-
-        compose.mainClock.autoAdvance = true
         compose.onNodeWithText("Buy 1 lot").assertIsNotEnabled()
         // Nothing else can be used or typed into either.
         compose.onAllNodes(hasSetTextAction()).assertCountEquals(0)
@@ -434,6 +442,21 @@ class TicketScreenTest {
 
         market.setPrice(1_010)
         compose.onNodeWithText("Buy 1 lot").assertIsNotEnabled()
+        assertEquals(1, calls)
+    }
+
+    @Test
+    fun `an order from before the app was killed calls back too, even without a quote`() {
+        orders.onPlace = { answer.await() }
+        val savedState = SavedStateHandle()
+        ticket(savedState = savedState).place()
+        val id = orders.placed.single().id.value
+        orders.set(TestOrder(Buy, 1_000, 1, state = OrderState.Sending, id = id))
+
+        var calls = 0
+        val restored = ticket(market = market(), savedState = savedState.restored())
+        compose.showTicket(restored, onPlaced = { calls++ })
+        compose.waitForIdle()
         assertEquals(1, calls)
     }
 
@@ -569,6 +592,11 @@ class TicketScreenTest {
             compose.onNodeWithText(it, substring = true).assertIsDisplayed()
         }
 
+        val percentWidths = listOf("25%", "50%", "75%", "100%").map {
+            compose.onNodeWithText(it).getBoundsInRoot().run { right - left }
+        }
+        assertEquals("$percentWidths", 1, percentWidths.toSet().size)
+
         // 50,000 × 100 × 24,600, and a fee of 0.15%.
         compose.field("Lots").performTextReplacement("50000")
         assertAllIsWhole(
@@ -622,7 +650,8 @@ class TicketScreenTest {
         price: Int? = 1_000,
         market: FakeMarketRepository = this.market,
         orders: FakeOrderRepository = this.orders,
-    ) = TicketViewModel(BANKA.value, side, price, SavedStateHandle(), market, orders)
+        savedState: SavedStateHandle = SavedStateHandle(),
+    ) = TicketViewModel(BANKA.value, side, price, savedState, market, orders)
 
     private fun drafts() = orders.placed.map { it.draft }
 
