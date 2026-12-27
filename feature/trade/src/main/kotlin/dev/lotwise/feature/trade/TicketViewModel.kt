@@ -22,8 +22,6 @@ import dev.lotwise.core.model.Price
 import dev.lotwise.core.model.Side
 import dev.lotwise.core.model.StockCode
 import java.util.UUID
-import kotlinx.collections.immutable.ImmutableList
-import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -75,6 +73,11 @@ class TicketViewModel @AssistedInject constructor(
         )
 
     private var isReported = false
+
+    /** The digits of the price in the ticket now, which can be newer than the last state. */
+    internal val priceDigits: String get() = ticket.value.price.orEmpty()
+
+    internal val lotsDigits: String get() = ticket.value.lots
 
     init {
         // The system can save the ticket now and kill the app right after a tap, with nothing saved in
@@ -137,12 +140,12 @@ class TicketViewModel @AssistedInject constructor(
 
     private fun editPrice(change: (Ticket) -> Ticket?): String {
         edit(change)
-        return ticket.value.price.orEmpty()
+        return priceDigits
     }
 
     private fun editLots(change: (Ticket) -> Ticket?): String {
         edit(change)
-        return ticket.value.lots
+        return lotsDigits
     }
 
     /** What the user does is lost while an order is on its way. A change ends all messages. */
@@ -216,46 +219,19 @@ class TicketViewModel @AssistedInject constructor(
         val numbers = numbers(ticket.knownAtTap ?: known, ticket)
         return TicketUiState(
             content = when {
-                numbers != null -> form(ticket, numbers, isLinkUp)
+                numbers != null -> numbers.toForm(
+                    name = this.stock.name,
+                    price = ticket.price.orEmpty(),
+                    lots = ticket.lots,
+                    progress = ticket.progress,
+                    isLinkUp = isLinkUp,
+                )
+
                 stock == null && !isLinkUp -> TicketContent.NoConnection
+
                 else -> TicketContent.Loading
             },
             isFinished = ticket.progress == Progress.Finished,
-        )
-    }
-
-    private fun form(
-        ticket: Ticket,
-        numbers: TicketNumbers,
-        isLinkUp: Boolean,
-    ): TicketContent.Form {
-        val canEdit = ticket.progress is Progress.Editing
-
-        // An order that is found after a new start is in the account, and would be its own problem.
-        fun shown(problems: ImmutableList<OrderProblem>) =
-            if (canEdit) problems else persistentListOf()
-        return TicketContent.Form(
-            code = stock.code,
-            name = stock.name,
-            side = ticket.side,
-            price = NumberInput(
-                digits = ticket.price.orEmpty(),
-                problems = shown(numbers.priceProblems),
-                canStepDown = numbers.priceAfter(Step.Down) != null,
-                canStepUp = numbers.priceAfter(Step.Up) != null,
-            ),
-            lots = NumberInput(
-                digits = ticket.lots,
-                problems = shown(numbers.lotsProblems),
-                canStepDown = numbers.lotsAfter(Step.Down) != null,
-                canStepUp = numbers.lotsAfter(Step.Up) != null,
-            ),
-            canUsePercent = numbers.lotsFor(percent = 100) != null,
-            amounts = numbers.amounts,
-            funds = numbers.funds,
-            isLinkUp = isLinkUp,
-            canEdit = canEdit,
-            message = (ticket.progress as? Progress.Editing)?.message,
         )
     }
 
@@ -304,7 +280,7 @@ private data class Ticket(
     val knownAtTap: Known? = null,
 )
 
-private sealed interface Progress {
+internal sealed interface Progress {
     /** The [problems] and the [message] are from the last try. */
     data class Editing(
         val problems: List<OrderProblem> = emptyList(),

@@ -106,7 +106,7 @@ private fun OrderFacts(row: OrderRow, zone: ZoneId) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 FactText(order.code.value, style = MaterialTheme.typography.titleMedium)
-                SideLabel(order.side)
+                SideLabel(order.side, Modifier.semantics { hideFromAccessibility() })
             }
             FactText(
                 text = order.limitPrice.formatPlain(),
@@ -141,7 +141,7 @@ private fun FactText(
 
 /** In the colours of the ticket. Green and red would mean up and down. */
 @Composable
-private fun SideLabel(side: Side) {
+internal fun SideLabel(side: Side, textModifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
     val (container, content) = when (side) {
         Side.Buy -> colors.primaryContainer to colors.onPrimaryContainer
@@ -149,7 +149,11 @@ private fun SideLabel(side: Side) {
     }
     Surface(shape = MaterialTheme.shapes.extraSmall, color = container, contentColor = content) {
         Row(Modifier.padding(horizontal = LotwiseTheme.spacing.small)) {
-            FactText(stringResource(side.label), style = MaterialTheme.typography.labelLarge)
+            Text(
+                text = stringResource(side.label),
+                modifier = textModifier,
+                style = MaterialTheme.typography.labelLarge,
+            )
         }
     }
 }

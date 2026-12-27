@@ -53,67 +53,96 @@ internal val Side.label: Int
 
 @Composable
 @ReadOnlyComposable
-internal fun OrderProblem.text(forTalkBack: Boolean = false): String = when (this) {
-    is OrderProblem.LotsOutOfRange -> stringResource(
-        R.string.trade_problem_lots_range,
-        lowest.text(forTalkBack),
-        highest.text(forTalkBack),
-    )
+internal fun OrderProblem.text(isAmend: Boolean, forTalkBack: Boolean = false): String =
+    when (this) {
+        is OrderProblem.LotsOutOfRange -> if (lowest == Lots(1)) {
+            stringResource(
+                R.string.trade_problem_lots_range,
+                lowest.text(forTalkBack),
+                highest.text(forTalkBack),
+            )
+        } else {
+            stringResource(
+                R.string.trade_problem_lots_range_filled,
+                // An amend must leave 1 lot to fill.
+                (lowest - Lots(1)).text(forTalkBack),
+                lowest.text(forTalkBack),
+                highest.text(forTalkBack),
+            )
+        }
 
-    is OrderProblem.OffStep -> when (val above = above) {
-        null -> stringResource(R.string.trade_problem_off_step_highest, below.text(forTalkBack))
+        is OrderProblem.OffStep -> when (val above = above) {
+            null -> stringResource(R.string.trade_problem_off_step_highest, below.text(forTalkBack))
 
-        else -> stringResource(
-            R.string.trade_problem_off_step,
-            below.text(forTalkBack),
-            above.text(forTalkBack),
+            else -> stringResource(
+                R.string.trade_problem_off_step,
+                below.text(forTalkBack),
+                above.text(forTalkBack),
+            )
+        }
+
+        is OrderProblem.OutsideLimits -> stringResource(
+            R.string.trade_problem_limits,
+            lower.text(forTalkBack),
+            upper.text(forTalkBack),
+        )
+
+        is OrderProblem.NotEnoughCash -> withHeld(
+            problem = when (val missing = missing) {
+                null -> stringResource(R.string.trade_problem_cash_unknown)
+                else -> stringResource(R.string.trade_problem_cash, missing.text(forTalkBack))
+            },
+            held = heldByOthers.takeIf { it > Rupiah(0) }?.text(forTalkBack),
+            isAmend = isAmend,
+        )
+
+        is OrderProblem.NotEnoughLots -> withHeld(
+            problem = stringResource(R.string.trade_problem_lots, missing.text(forTalkBack)),
+            held = heldByOthers.takeIf { it > Lots(0) }?.text(forTalkBack),
+            isAmend = isAmend,
         )
     }
-
-    is OrderProblem.OutsideLimits -> stringResource(
-        R.string.trade_problem_limits,
-        lower.text(forTalkBack),
-        upper.text(forTalkBack),
-    )
-
-    is OrderProblem.NotEnoughCash -> withHeld(
-        problem = when (val missing = missing) {
-            null -> stringResource(R.string.trade_problem_cash_unknown)
-            else -> stringResource(R.string.trade_problem_cash, missing.text(forTalkBack))
-        },
-        held = heldByOthers.takeIf { it > Rupiah(0) }?.text(forTalkBack),
-    )
-
-    is OrderProblem.NotEnoughLots -> withHeld(
-        problem = stringResource(R.string.trade_problem_lots, missing.text(forTalkBack)),
-        held = heldByOthers.takeIf { it > Lots(0) }?.text(forTalkBack),
-    )
-}
 
 /** Mentions the open orders only when they hold something. */
 @Composable
 @ReadOnlyComposable
-private fun withHeld(problem: String, held: String?) =
-    if (held == null) problem else stringResource(R.string.trade_problem_held, problem, held)
+private fun withHeld(problem: String, held: String?, isAmend: Boolean) = when {
+    held == null -> problem
+    isAmend -> stringResource(R.string.trade_problem_held_others, problem, held)
+    else -> stringResource(R.string.trade_problem_held, problem, held)
+}
+
+/** `For the 6 lots that are left`, or without a number while the [lots] are not known. */
+@Composable
+@ReadOnlyComposable
+internal fun forLotsLeft(lots: Lots?, forTalkBack: Boolean = false): String = when (lots) {
+    null -> stringResource(R.string.trade_for_left)
+    Lots(1) -> stringResource(R.string.trade_for_one_left)
+    else -> stringResource(R.string.trade_for_many_left, lots.text(forTalkBack))
+}
 
 @Composable
 @ReadOnlyComposable
-internal fun TicketMessage.text(): String = stringResource(
-    when (this) {
-        TicketMessage.NotSent -> R.string.trade_not_sent
+internal fun TicketMessage.text(): String = when (this) {
+    TicketMessage.NotSent -> stringResource(R.string.trade_not_sent)
 
-        is TicketMessage.Refused -> when (reason) {
+    is TicketMessage.Refused -> stringResource(
+        when (reason) {
             RejectReason.UnknownStock -> R.string.trade_refused_unknown_stock
             RejectReason.LotsOutOfRange -> R.string.trade_refused_lots
             RejectReason.OutsideLimits -> R.string.trade_refused_limits
             RejectReason.NeverReceived -> R.string.trade_refused_never_received
-        }
+        },
+    )
 
-        is TicketMessage.ChangeRefused,
-        TicketMessage.ChangeNotSent,
-        TicketMessage.FilledMeanwhile,
-        TicketMessage.NotOpen,
-        TicketMessage.MayHaveChanged,
-        -> TODO()
-    },
-)
+    is TicketMessage.ChangeRefused ->
+        stringResource(R.string.trade_change_refused, stringResource(reason.shortText))
+
+    TicketMessage.ChangeNotSent -> stringResource(R.string.trade_change_not_sent)
+
+    TicketMessage.FilledMeanwhile -> stringResource(R.string.trade_change_filled_meanwhile)
+
+    TicketMessage.NotOpen -> stringResource(R.string.trade_change_not_open)
+
+    TicketMessage.MayHaveChanged -> stringResource(R.string.trade_change_no_answer)
+}

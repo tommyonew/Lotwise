@@ -25,6 +25,12 @@
     <string name="trade_available_cash">Available cash</string>
     <string name="trade_available_lots">Available lots</string>
     <string name="trade_held">Held by open orders</string>
+    <string name="trade_held_others">Held by other open orders</string>
+    <!-- What the value, the fee and the total of a partly filled order are for. The last one is shown
+         while the lots are not valid. -->
+    <string name="trade_for_many_left">For the %1$s that are left</string>
+    <string name="trade_for_one_left">For the 1 lot that is left</string>
+    <string name="trade_for_left">For the lots that are left</string>
     <string name="trade_value">Value</string>
     <string name="trade_fee">Fee</string>
     <string name="trade_total_buy">Total cost</string>
@@ -35,6 +41,7 @@
 
     <!-- The problems of an order. For TalkBack, the numbers arrive as words: 1,005 rupiah. -->
     <string name="trade_problem_lots_range">An order can have %1$s to %2$s.</string>
+    <string name="trade_problem_lots_range_filled">With %1$s filled, this order can have %2$s to %3$s in total.</string>
     <string name="trade_problem_off_step">The nearest valid prices are %1$s and %2$s.</string>
     <string name="trade_problem_off_step_highest">The nearest valid price is %1$s.</string>
     <string name="trade_problem_limits">Only prices from %1$s to %2$s are allowed today.</string>
@@ -43,6 +50,7 @@
     <string name="trade_problem_lots">Not enough lots, %1$s missing.</string>
     <!-- Follows one of the last three. -->
     <string name="trade_problem_held">%1$s Open orders hold %2$s.</string>
+    <string name="trade_problem_held_others">%1$s Other open orders hold %2$s.</string>
 
     <string name="trade_refused_unknown_stock">The exchange refused the order, because it does not have this stock.</string>
     <string name="trade_refused_lots">The exchange refused the order, because it does not take this number of lots.</string>
@@ -50,6 +58,19 @@
     <string name="trade_refused_never_received">The connection broke before the order reached the exchange. You can send it again.</string>
     <string name="trade_not_sent">The order was not sent, because it could not be checked without a connection. Try again in a moment.</string>
     <string name="trade_link_down">No connection to the exchange. You can place the order when it is back.</string>
+
+    <!-- The ticket that changes an open order. -->
+    <string name="trade_change_order">Change order</string>
+    <string name="trade_change_something">Change the price or the lots first.</string>
+    <!-- The reason is a sentence, as in "The price was outside the daily limits." -->
+    <string name="trade_change_refused">The exchange refused the change. %1$s The order is as it was.</string>
+    <string name="trade_change_filled_meanwhile">The order has filled further in the meantime, so it was not changed. Check the numbers and try again.</string>
+    <string name="trade_change_not_open">The exchange could not change it, because it is no longer open.</string>
+    <string name="trade_change_not_sent">The change was not sent, because it could not be checked without a connection. Try again in a moment.</string>
+    <string name="trade_change_no_answer">No answer from the exchange, so the order may have changed already. This ticket closes by itself when the change arrives. Otherwise, you can try again.</string>
+    <string name="trade_change_link_down">No connection to the exchange. You can change the order when it is back.</string>
+    <string name="trade_change_ended">This order can no longer be changed.</string>
+    <string name="trade_close">Close</string>
 
     <string name="trade_no_connection_title">No connection to the exchange</string>
     <string name="trade_no_connection_message">The app tries again by itself. The ticket appears when it is connected.</string>

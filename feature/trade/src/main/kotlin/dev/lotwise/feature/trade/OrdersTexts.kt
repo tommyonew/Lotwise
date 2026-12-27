@@ -22,10 +22,11 @@ import kotlin.time.toJavaInstant
 /** `10 lots`, or `4 of 10 lots filled`. */
 @Composable
 @ReadOnlyComposable
-internal fun Order.lotsText(): String = if (filledLots == Lots(0)) {
-    lots.text()
-} else {
-    stringResource(R.string.trade_filled_of, filledLots.format(), lots.text())
+internal fun Order.lotsText(forTalkBack: Boolean = false): String {
+    val total = lots.text(forTalkBack)
+    if (filledLots == Lots(0)) return total
+    val filled = if (forTalkBack) filledLots.spoken() else filledLots.format()
+    return stringResource(R.string.trade_filled_of, filled, total)
 }
 
 /** All that a row shows, as one sentence. */
@@ -84,18 +85,18 @@ internal fun Order.filledStaysText(forTalkBack: Boolean = false): String {
 
 @get:StringRes
 internal val OrderRow.stateLabel: Int
-    get() = if (cancel == CancelTry.OnItsWay) {
-        R.string.trade_cancelling
-    } else {
-        when (order.state) {
-            OrderState.Sending -> R.string.trade_checking
-            OrderState.Open -> R.string.trade_open
-            OrderState.Partial -> R.string.trade_partly_filled
-            OrderState.Filled -> R.string.trade_filled
-            OrderState.Cancelled -> R.string.trade_cancelled
-            OrderState.Expired -> R.string.trade_expired
-            OrderState.Rejected -> R.string.trade_rejected
-        }
+    get() = if (cancel == CancelTry.OnItsWay) R.string.trade_cancelling else order.state.label
+
+@get:StringRes
+internal val OrderState.label: Int
+    get() = when (this) {
+        OrderState.Sending -> R.string.trade_checking
+        OrderState.Open -> R.string.trade_open
+        OrderState.Partial -> R.string.trade_partly_filled
+        OrderState.Filled -> R.string.trade_filled
+        OrderState.Cancelled -> R.string.trade_cancelled
+        OrderState.Expired -> R.string.trade_expired
+        OrderState.Rejected -> R.string.trade_rejected
     }
 
 /** What the user can do now, or null when that is to wait. */

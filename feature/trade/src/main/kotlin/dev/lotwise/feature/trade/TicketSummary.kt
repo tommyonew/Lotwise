@@ -29,36 +29,41 @@ import dev.lotwise.core.ui.spoken
 /** In multiples of the text size, so that a label and an amount fit next to each other. */
 private const val MIN_ROW_WIDTH = 13
 
-/** What a new order can use, and what this one is worth. All values end at the right edge. */
+/** What the order can use, and what it is worth. All values end at the right edge. */
 @Composable
-internal fun TicketSummary(
-    side: Side,
-    funds: Funds,
-    amounts: Amounts?,
-    modifier: Modifier = Modifier,
-) {
+internal fun TicketSummary(form: TicketContent.Form, modifier: Modifier = Modifier) {
+    val amounts = form.amounts
+    val held = if (form.order == null) R.string.trade_held else R.string.trade_held_others
     BoxWithConstraints(modifier) {
         // One decision for all rows, and not by their numbers, so that nothing jumps.
         val inOneLine = maxWidth >= LocalTextStyle.current.fontSize.inDp() * MIN_ROW_WIDTH
         Column(verticalArrangement = Arrangement.spacedBy(LotwiseTheme.spacing.small)) {
-            when (funds) {
+            when (val funds = form.funds) {
                 is Funds.Cash -> {
                     ValueRow(R.string.trade_available_cash, inOneLine) {
                         AmountText(funds.available)
                     }
-                    ValueRow(R.string.trade_held, inOneLine) { AmountText(funds.held) }
+                    ValueRow(held, inOneLine) { AmountText(funds.held) }
                 }
 
                 is Funds.Stock -> {
                     ValueRow(R.string.trade_available_lots, inOneLine) { LotsText(funds.available) }
-                    ValueRow(R.string.trade_held, inOneLine) { LotsText(funds.held) }
+                    ValueRow(held, inOneLine) { LotsText(funds.held) }
                 }
             }
             HorizontalDivider()
+            if (form.order != null && form.order.filledLots > Lots(0)) {
+                val spoken = forLotsLeft(form.lotsLeft, forTalkBack = true)
+                Text(
+                    text = forLotsLeft(form.lotsLeft),
+                    modifier = Modifier.semantics { contentDescription = spoken },
+                    style = MaterialTheme.typography.titleSmall,
+                )
+            }
             ValueRow(R.string.trade_value, inOneLine) { AmountText(amounts?.value) }
             ValueRow(R.string.trade_fee, inOneLine) { AmountText(amounts?.fee) }
             ProvideTextStyle(MaterialTheme.typography.titleLarge) {
-                val label = when (side) {
+                val label = when (form.side) {
                     Side.Buy -> R.string.trade_total_buy
                     Side.Sell -> R.string.trade_total_sell
                 }
