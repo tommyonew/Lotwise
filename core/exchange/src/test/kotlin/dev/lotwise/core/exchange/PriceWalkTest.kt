@@ -187,6 +187,17 @@ class PriceWalkTest {
     }
 
     @Test
+    fun `a trade that cannot move the price past a limit is still a trade`() {
+        // One walk soon leaves the limit, perhaps without a try to go past it. The first steps of
+        // 1,000 walks from there hold many such tries.
+        val stock = stock(price = 1_000, trades = 1_000)
+        for (limit in listOf(Price(850), Price(1_250))) {
+            val trades = (1L..1_000L).map { seed -> PriceWalk(seed, stock, price = limit).step() }
+            assertEquals("trades from $limit", 1_000, trades.count { it != null })
+        }
+    }
+
+    @Test
     fun `every stock really moves and does not stick to a limit`() {
         for (stock in STOCKS) {
             val limits = DailyLimits(stock.startPrice)
