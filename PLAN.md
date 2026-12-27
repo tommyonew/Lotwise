@@ -113,7 +113,7 @@ How to read a slice:
 - [ ] **S21 [agent] Search, sort, watchlist.** After: S20. Owns: `:feature:market`. Spec: §7 Market.
   - Test first: search by code and by name, each sort in both directions, a star that adds and removes, and search text that survives a recreated screen.
   - Done when: they pass, and an empty watchlist explains how to add a stock.
-- [ ] **S22 [agent] Stock header and order book.** After: S16, S19, S19a. Owns: `:feature:stock`. Spec: §7 Stock.
+- [x] **S22 [agent] Stock header and order book.** After: S16, S19, S19a. Owns: `:feature:stock`. Spec: §7 Stock.
   - Test first: the header shows both daily limits, the book shows 5 levels with bars sized against the largest level, and tapping a price calls back with that price.
   - Done when: they pass, and TalkBack reads one level as one sentence.
 - [ ] **S23 [agent] Latest trades.** After: S22. Owns: `:feature:stock`. Spec: §7 Stock.

@@ -5,3 +5,7 @@ plugins {
 android {
     namespace = "dev.lotwise.feature.stock"
 }
+
+dependencies {
+    testImplementation(testFixtures(project(":core:ui")))
+}

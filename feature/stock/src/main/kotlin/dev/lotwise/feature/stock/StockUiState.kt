@@ -1,0 +1,44 @@
+package dev.lotwise.feature.stock
+
+import dev.lotwise.core.model.DailyLimits
+import dev.lotwise.core.model.Lots
+import dev.lotwise.core.model.Price
+import dev.lotwise.core.model.StockCode
+import dev.lotwise.core.ui.PriceChange
+import kotlinx.collections.immutable.ImmutableList
+
+// The screen has its own types, because Compose does not know that those of :core:data never change.
+// It would recompose the book for every new price.
+
+/** What the stock screen shows. */
+internal sealed interface StockUiState {
+    data object Loading : StockUiState
+
+    /** The link is down, and there has not been a price yet. */
+    data object NoConnection : StockUiState
+
+    data class Loaded(val header: StockHeader, val book: OrderBook) : StockUiState
+}
+
+/** The last price and the previous close are in [change]. */
+internal data class StockHeader(
+    val code: StockCode,
+    val name: String,
+    val change: PriceChange,
+    val open: Price,
+    val high: Price,
+    val low: Price,
+) {
+    val limits = DailyLimits(change.reference)
+}
+
+/** The levels that the screen shows, each side from the best price on. Both sides can be empty. */
+internal data class OrderBook(
+    val bids: ImmutableList<BookLevel>,
+    val offers: ImmutableList<BookLevel>,
+) {
+    /** The most lots of a level on either side. */
+    val largest: Lots = (bids + offers).maxOfOrNull { it.lots } ?: Lots(0)
+}
+
+internal data class BookLevel(val price: Price, val lots: Lots)

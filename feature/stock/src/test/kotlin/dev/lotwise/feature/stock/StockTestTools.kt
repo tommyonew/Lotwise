@@ -1,0 +1,99 @@
+package dev.lotwise.feature.stock
+
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.junit4.ComposeContentTestRule
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.roundToIntRect
+import dev.lotwise.core.data.FakeMarketRepository
+import dev.lotwise.core.data.PriceLevel
+import dev.lotwise.core.data.StockBook
+import dev.lotwise.core.data.StockQuote
+import dev.lotwise.core.data.stockDetails
+import dev.lotwise.core.data.stockInfo
+import dev.lotwise.core.data.stockQuote
+import dev.lotwise.core.model.Lots
+import dev.lotwise.core.model.Price
+import dev.lotwise.core.model.StockCode
+import dev.lotwise.core.ui.LotwiseTheme
+import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toImmutableList
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+
+val BANKA = StockCode("BANKA")
+val CACAO = StockCode("CACAO")
+
+/** The stocks BANKA and CACAO, still without a price. */
+fun market() = FakeMarketRepository(
+    persistentListOf(stockInfo("BANKA", "Banka Company"), stockInfo("CACAO", "Cacao Traders")),
+)
+
+fun FakeMarketRepository.setStock(
+    code: StockCode,
+    quote: StockQuote = stockQuote(1_005, reference = 1_000),
+    bids: ImmutableList<PriceLevel> = persistentListOf(),
+    offers: ImmutableList<PriceLevel> = persistentListOf(),
+) = setStock(code, stockDetails(quote, StockBook(bids, offers)))
+
+/** The levels of one side of a book, each as a price and its lots. */
+fun levels(vararg levels: Pair<Int, Int>): ImmutableList<PriceLevel> =
+    levels.map { (price, lots) -> PriceLevel(Price(price), Lots(lots)) }.toImmutableList()
+
+fun ComposeContentTestRule.showStock(
+    repository: FakeMarketRepository,
+    modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(),
+    onPriceClick: (Price) -> Unit = {},
+    onBuy: () -> Unit = {},
+    onSell: () -> Unit = {},
+    readTheme: @Composable () -> Unit = {},
+) {
+    val viewModel = StockViewModel(BANKA.value, repository)
+    setContent {
+        LotwiseTheme {
+            readTheme()
+            Surface {
+                StockScreen(
+                    code = BANKA,
+                    onPriceClick = onPriceClick,
+                    onBuy = onBuy,
+                    onSell = onSell,
+                    modifier = modifier,
+                    contentPadding = contentPadding,
+                    viewModel = viewModel,
+                )
+            }
+        }
+    }
+}
+
+/** How a text is laid out, with its lines. */
+fun SemanticsNodeInteraction.textLayout(): TextLayoutResult {
+    val layouts = mutableListOf<TextLayoutResult>()
+    performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+    return layouts.single()
+}
+
+/** The text is complete, it fits into its element, and all of that is on the screen. */
+fun SemanticsNodeInteraction.assertIsWhole(): SemanticsNodeInteraction {
+    val layout = textLayout()
+    val text = layout.layoutInput.text
+    val lastLine = layout.lineCount - 1
+    assertEquals("End of \"$text\"", text.length, layout.getLineEnd(lastLine, visibleEnd = true))
+    // Not hasVisualOverflow: for a short text with free space beside it, that is true as well.
+    val width = (0..lastLine).maxOf { layout.getLineRight(it) - layout.getLineLeft(it) }
+    val height = layout.getLineBottom(lastLine)
+    // One pixel more, because the size of an element is rounded to whole pixels.
+    assertTrue("\"$text\" is too wide", width <= layout.size.width + 1)
+    assertTrue("\"$text\" is too high", height <= layout.size.height + 1)
+    val node = fetchSemanticsNode()
+    assertEquals("On screen: \"$text\"", node.size, node.boundsInRoot.roundToIntRect().size)
+    return this
+}
