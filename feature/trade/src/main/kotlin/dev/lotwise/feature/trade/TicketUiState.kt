@@ -39,7 +39,8 @@ internal sealed interface TicketContent {
         val canEdit: Boolean,
         val message: TicketMessage?,
     ) : TicketContent {
-        val canPlace: Boolean get() = TODO()
+        val canPlace: Boolean
+            get() = canEdit && isLinkUp && price.problems.isEmpty() && lots.problems.isEmpty()
     }
 }
 
