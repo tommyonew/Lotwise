@@ -46,9 +46,9 @@ internal sealed interface ConnectionUpdate {
  * The one connection to the exchange, for everybody who needs it (SPEC.md §6). It has the events of
  * the stocks with these [codes], and connects again after each drop.
  *
- * It is open while somebody collects the [updates], and for 5 more seconds. After that it knows
- * nothing any more. It runs in [scope], and there it fails with everything that the [client] throws
- * except [LinkDown]. After that, no collector hears anything again.
+ * It is open while somebody collects the [updates], and for 5 more seconds. After that only the
+ * [lastSnapshot] is left. It runs in [scope], and there it fails with everything that the [client]
+ * throws except [LinkDown]. After that, no collector hears anything again.
  */
 internal class ExchangeConnection(
     private val client: ExchangeClient,
@@ -80,6 +80,14 @@ internal class ExchangeConnection(
         }
     }.buffer(Channel.UNLIMITED)
 
+    /**
+     * What a snapshot would have said after the newest event, or null before the first one. It stays
+     * when the link is down and when the connection is closed.
+     */
+    @Volatile
+    var lastSnapshot: Snapshot? = null
+        private set
+
     private suspend fun FlowCollector<Step>.connectAgainAndAgain() {
         var state = State()
         var failures = 0
@@ -90,6 +98,7 @@ internal class ExchangeConnection(
                     if (state.isOld(event)) return@collect
                     if (event is Snapshot) failures = 0
                     state = state.after(event)
+                    lastSnapshot = state.snapshot
                     emit(Step(state, Event(event)))
                 }
             } catch (_: LinkDown) {
@@ -135,7 +144,7 @@ internal class ExchangeConnection(
 }
 
 /** What a new snapshot would say after this [event]. */
-private fun Snapshot.after(event: MarketEvent): Snapshot = when (event) {
+internal fun Snapshot.after(event: MarketEvent): Snapshot = when (event) {
     is Snapshot -> event
 
     is QuoteChanged -> withStock(event, event.code) { it.copy(quote = event.quote) }
@@ -159,4 +168,4 @@ private inline fun Snapshot.withStock(
 ): Snapshot = copy(seq = event.seq, stocks = stocks + (code to change(stocks.getValue(code))))
 
 /** As many as a [StockSnapshot] has at most. */
-private const val TRADES = 100
+internal const val TRADES = 100

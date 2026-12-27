@@ -16,6 +16,7 @@ room3 {
 
 dependencies {
     api(project(":core:model"))
+    api(libs.kotlinx.collections.immutable)
     api(libs.kotlinx.coroutines.core)
     // Not api: a feature must not see the exchange (SPEC.md §8).
     implementation(project(":core:exchange"))
@@ -29,4 +30,6 @@ dependencies {
 
     testImplementation(testFixtures(project(":core:exchange")))
     testImplementation(testFixtures(project(":core:model")))
+    testImplementation(libs.hilt.android.testing)
+    kspTest(libs.hilt.compiler)
 }

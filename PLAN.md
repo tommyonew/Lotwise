@@ -86,7 +86,7 @@ How to read a slice:
 - [x] **S15 [agent] Exchange connection.** After: S13. Owns: `:core:data`. Spec: §6 `ExchangeConnection`.
   - Test first: with virtual time and a fixed random: the waits 1, 2, 4, 8, 16, 30, 30 seconds within ±20%, a reset after a good connection, one connection for two collectors, and a close after 5 seconds without collectors.
   - Done when: they pass, and an event with an old `seq` is ignored.
-- [ ] **S16 [agent] Market data.** After: S14, S15. Owns: `:core:data`. Spec: §6 `MarketRepository`.
+- [x] **S16 [agent] Market data.** After: S14, S15. Owns: `:core:data`. Spec: §6 `MarketRepository`.
   - Test first: 50 quote changes inside 100 ms arrive as one update with the newest values, and quotes turn stale with a time when the link drops.
   - Done when: they pass, the watchlist survives a restart, last prices are saved at session end and by a function that `:app` can call, and a new exchange starts from the saved prices with the next session id of §5.4.
 - [ ] **S17 [agent] [money] Placing orders.** After: S08, S16. Owns: `:core:data`. Spec: §6 `OrderRepository`.
