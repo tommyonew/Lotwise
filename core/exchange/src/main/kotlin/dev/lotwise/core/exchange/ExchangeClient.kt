@@ -18,14 +18,19 @@ interface ExchangeClient {
     val link: StateFlow<LinkState>
 
     /**
-     * Brings the link up. It never comes up by itself. On a connected link this changes nothing.
+     * Brings the link up, or throws [LinkDown] when that is not possible now. It never comes up by
+     * itself. On a connected link this changes nothing.
      */
     suspend fun connect()
 
     /**
      * A [MarketEvent.Snapshot] of the stocks with these [codes], and then everything that changes
-     * from there on, until the flow ends with [LinkDown]. The changes of the user's orders and the
-     * session starts are always there, also without any code.
+     * from there on. The changes of the user's orders and the session starts are always there, also
+     * without any code.
+     *
+     * When the link breaks, the flow still brings what happened before, however late somebody reads
+     * it, and then ends with [LinkDown]. The end can come between two events that belong together,
+     * like an order and the book that it changed. Only the next snapshot is complete again.
      *
      * Throws [IllegalArgumentException] for a code that the exchange does not have.
      */

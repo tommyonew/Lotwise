@@ -93,6 +93,7 @@ internal class EventFeed {
     class Reader(val codes: Set<StockCode>) {
         /**
          * It has no limit, so that a slow reader neither holds up the exchange nor misses an event.
+         * The price is memory: about 15 MB for each session of all stocks that nobody reads.
          */
         val channel = Channel<MarketEvent>(Channel.UNLIMITED)
     }
