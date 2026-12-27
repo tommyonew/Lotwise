@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- All names start with "market_". The app merges the texts of all modules, and two texts with the
+     same name would become one. -->
+<resources>
+    <!-- For TalkBack: code, name, price and change of a stock, as in
+         "BANKA, Banka Company, 1,005 rupiah, up 0.50 percent". -->
+    <string name="market_spoken_row">%1$s, %2$s, %3$s, %4$s</string>
+    <!-- TalkBack says "Double tap to" in front of it. -->
+    <string name="market_open_stock">open the stock</string>
+
+    <string name="market_no_connection_title">No connection to the exchange</string>
+    <string name="market_no_connection_message">The app tries again by itself. The prices appear when it is connected.</string>
+    <string name="market_no_stocks_title">No stocks</string>
+    <string name="market_no_stocks_message">There is nothing to trade on the exchange at the moment.</string>
+</resources>
