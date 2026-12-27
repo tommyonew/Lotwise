@@ -13,6 +13,7 @@ import dev.lotwise.core.model.Rupiah
 import dev.lotwise.core.model.Side
 import dev.lotwise.core.model.StockCode
 import java.util.Collections
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Instant
 
 /** One stock as the user's orders see it. */
@@ -43,6 +44,9 @@ internal class UserOrders(private val stocks: Map<StockCode, TradedStock>) {
 
     /** The orders that can still fill, in the order in which they came in. An amend keeps that. */
     private val open = linkedMapOf<ClientOrderId, Order>()
+
+    /** The time of the last fill of all orders. */
+    private var lastFillAt = Instant.DISTANT_PAST
 
     /** The order as it is now, or null when the exchange never received it. */
     fun find(id: ClientOrderId): RemoteOrder? = known[id]
@@ -145,11 +149,23 @@ internal class UserOrders(private val stocks: Map<StockCode, TradedStock>) {
             val lots = minOf(available, filled.remainingLots)
             stock.take(Trade(price, lots))
             filled = filled.after(OrderEvent.Fill(price, lots))
-            newFills += RemoteFill(fillNo = earlier + newFills.size + 1, price, lots, now)
+            newFills +=
+                RemoteFill(fillNo = earlier + newFills.size + 1, price, lots, nextFillAt(now))
         }
 
         save(filled, newFills, report)
         if (newFills.isNotEmpty()) report(MarketUpdate.BookChanged(order.code, stock.book))
+    }
+
+    /**
+     * The time of the next fill: [now], but at least 1 millisecond after the last one.
+     *
+     * The app has nothing else that puts the fills of two orders in order. Two of them can happen at
+     * one reading of the clock, and the user can set the clock back.
+     */
+    private fun nextFillAt(now: Instant): Instant {
+        lastFillAt = maxOf(now, lastFillAt + 1.milliseconds)
+        return lastFillAt
     }
 
     private fun save(order: Order, newFills: List<RemoteFill>, report: (MarketUpdate) -> Unit) {
