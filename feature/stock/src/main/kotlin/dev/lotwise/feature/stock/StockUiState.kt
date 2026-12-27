@@ -29,8 +29,7 @@ internal data class StockHeader(
     val high: Price,
     val low: Price,
 ) {
-    val limits: DailyLimits
-        get() = TODO()
+    val limits = DailyLimits(change.reference)
 }
 
 /** The levels that the screen shows, each side from the best price on. Both sides can be empty. */
@@ -39,8 +38,7 @@ internal data class OrderBook(
     val offers: ImmutableList<BookLevel>,
 ) {
     /** The most lots of a level on either side. */
-    val largest: Lots
-        get() = TODO()
+    val largest: Lots = (bids + offers).maxOfOrNull { it.lots } ?: Lots(0)
 }
 
 internal data class BookLevel(val price: Price, val lots: Lots)
