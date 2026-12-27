@@ -72,17 +72,17 @@ internal class PriceWalk(
          * above the reference, so that both ways are possible at every price.
          */
         const val LEAN = 700L
-
-        /**
-         * A prime above the number of all codes, 26^5. So a stock never gets the number that another
-         * stock has with a neighbouring seed.
-         */
-        const val MORE_THAN_ALL_CODES = 11_881_379L
-
-        /** Every stock has its own generator, so that adding one does not change the others. */
-        fun randomOf(seed: Long, code: StockCode): Random {
-            val codeNumber = code.value.fold(0L) { number, letter -> number * 26 + (letter - 'A') }
-            return Random(seed * MORE_THAN_ALL_CODES + codeNumber)
-        }
     }
+}
+
+/**
+ * A prime above the number of all codes, 26^5. So a stock never gets the number that another stock
+ * has with a neighbouring seed.
+ */
+private const val MORE_THAN_ALL_CODES = 11_881_379L
+
+/** Every stock has its own generator, so that adding one does not change the others. */
+internal fun randomOf(seed: Long, code: StockCode): Random {
+    val codeNumber = code.value.fold(0L) { number, letter -> number * 26 + (letter - 'A') }
+    return Random(seed * MORE_THAN_ALL_CODES + codeNumber)
 }
