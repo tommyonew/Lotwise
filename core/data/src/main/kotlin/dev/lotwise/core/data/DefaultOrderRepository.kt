@@ -42,8 +42,13 @@ import kotlinx.coroutines.sync.withLock
  * lots than the exchange can still use. So the account can always be computed. This rests on:
  *
  * - Everything that changes an order has the [lock] from its first read to its last write.
- * - The price and the lots come only from [place] and from an amend that the exchange has accepted.
+ * - The price and the lots come only from [place], from an amend that the exchange has accepted, and
+ *   from [recover]. An event can be older than they are.
  * - An order becomes final only together with all of its fills.
+ *
+ * The stored fills are at every moment a beginning of the exchange's own list of all fills, without a
+ * gap. Their order decides the profit of each sell, so a fill that comes in late would make it wrong
+ * for good.
  *
  * The requests run in [scope], and a request that throws must not end it. The account for the
  * collectors is computed in [computation].
@@ -62,8 +67,9 @@ internal class DefaultOrderRepository(
 
     /**
      * The orders with an amend of which the result is not known or not stored. At the exchange they
-     * can hold more than what is stored here. It is used only inside the [lock]. It does not have to
-     * survive the process, because the exchange does not either.
+     * can hold more than what is stored here, until [recover] has asked for them. It is used only
+     * inside the [lock]. It does not have to survive the process, because the exchange does not
+     * either.
      */
     private val unclear = mutableSetOf<ClientOrderId>()
 
@@ -72,6 +78,7 @@ internal class DefaultOrderRepository(
 
     override suspend fun place(id: ClientOrderId, draft: OrderDraft.New): OrderAnswer.ToPlace =
         request {
+            if (unclear.isNotEmpty()) recover()
             // The transaction ends before the exchange is asked, because it must not wait for it.
             database.withWriteTransaction { checkAndInsert(id, draft) } ?: submit(id, draft)
         }
@@ -125,6 +132,7 @@ internal class DefaultOrderRepository(
 
     override suspend fun amend(id: ClientOrderId, price: Int, lots: Lots): OrderAnswer.ToAmend =
         request {
+            if (unclear.isNotEmpty()) recover()
             val stored = dao.read()
             val order = stored.toOrders().find { it.clientOrderId == id } ?: throw noOrder(id)
             if (!order.state.isAtExchange) return@request NotOpen
@@ -172,27 +180,76 @@ internal class DefaultOrderRepository(
     }
 
     override suspend fun applyOrderEvents() {
+        // Whether the rows have everything from before the next event.
+        var isComplete = false
         connection.updates.collect { update ->
-            val event = (update as? Event)?.event
-            if (event is OrderChanged) lock.withLock { apply(event.order) }
+            when (val event = (update as? Event)?.event) {
+                is Snapshot -> isComplete = lock.withLock { recover() }
+
+                // Otherwise its fill could come after one that is missing. The next snapshot, which
+                // always follows when the link broke, brings both.
+                is OrderChanged -> if (isComplete) {
+                    isComplete = lock.withLock { apply(event.order) || recover() }
+                }
+
+                else -> Unit
+            }
         }
     }
 
-    /** Stores what an event says. It has all fills so far, but it can be older than the rows. */
-    private suspend fun apply(remote: RemoteOrder) {
+    /**
+     * Stores what an event says. It has all fills so far, but it can be older than the rows. Returns
+     * false, and stores nothing, when the rows are too old for it.
+     */
+    private suspend fun apply(remote: RemoteOrder): Boolean {
         val id = remote.clientOrderId
-        database.withWriteTransaction {
+        return database.withWriteTransaction {
             val stored = checkNotNull(dao.find(id)) { "The exchange has an unknown order: $remote" }
-            if (stored.state.isFinal) return@withWriteTransaction
+            if (stored.state.isFinal) return@withWriteTransaction true
             // From after an unclear amend, so the fills may not fit what is stored. Those from before
             // it do, and they must not wait: the profit of a sell depends on the buys before it.
             val isAmended = remote.limitPrice != stored.limitPrice || remote.lots != stored.lots
-            if (id in unclear && isAmended) return@withWriteTransaction
+            if (id in unclear && isAmended) return@withWriteTransaction false
 
-            dao.insertFills(remote.fills.map { FillRow(id, it.fillNo, it.price, it.lots, it.at) })
+            dao.insertFills(remote.fillRows())
             // An old event does not know the fills that are stored already.
             val isOld = remote.state == OrderState.Open && stored.state == OrderState.Partial
             if (!isOld) dao.setState(id, remote.state, remote.reason?.toRejectReason())
+            true
+        }
+    }
+
+    /**
+     * Brings the rows to what the exchange knows now, and then no order is [unclear]. It needs the
+     * [lock]. Returns false, and changes nothing, when the link is down.
+     */
+    private suspend fun recover(): Boolean {
+        val rows = dao.read().orders.filter { !it.state.isFinal || it.clientOrderId in unclear }
+        val remotes = try {
+            askFor(rows.map { it.clientOrderId })
+        } catch (_: LinkDown) {
+            return false
+        }
+        database.withWriteTransaction {
+            // The sort keeps the order of what happened at the same moment, and that is the one in
+            // which the exchange got the orders.
+            dao.insertFills(remotes.flatMap { it?.fillRows().orEmpty() }.sortedBy { it.at })
+            rows.zip(remotes) { row, remote -> dao.update(row.updatedBy(remote)) }
+        }
+        unclear.clear()
+        return true
+    }
+
+    /** What the exchange knows of each of these orders, all at the same moment. */
+    private suspend fun askFor(ids: List<ClientOrderId>): List<RemoteOrder?> {
+        // It answers for one order at a time, and in between others can fill. But an order never goes
+        // back to what it was, because the lock keeps amends away. So when nothing is new in a second
+        // round, all answers were true at the moment between the two.
+        var answers = ids.map { client.orderState(it) }
+        while (true) {
+            val next = ids.map { client.orderState(it) }
+            if (next == answers) return answers
+            answers = next
         }
     }
 
@@ -214,6 +271,26 @@ private fun OrdersAndFills.toOrdersAndAccount() = OrdersAndAccount(
         .toImmutableList(),
     account = toAccount(),
 )
+
+private fun RemoteOrder.fillRows(): List<FillRow> =
+    fills.map { FillRow(clientOrderId, it.fillNo, it.price, it.lots, it.at) }
+
+/** This row with what the exchange has of the order, which is null when it never received it. */
+private fun OrderRow.updatedBy(remote: RemoteOrder?): OrderRow {
+    val reason = remote?.reason?.toRejectReason()
+    return when {
+        remote == null && state == OrderState.Sending ->
+            copy(state = OrderState.Rejected, reason = RejectReason.NeverReceived)
+
+        // The exchange of an earlier process had it, and that session is over.
+        remote == null -> copy(state = OrderState.Expired)
+
+        // Without its lots: they can be 0 there, and no Order can have that.
+        reason != null -> copy(state = remote.state, reason = reason)
+
+        else -> copy(limitPrice = remote.limitPrice, lots = remote.lots, state = remote.state)
+    }
+}
 
 /** What the user got to know, or would have, when this order was sent. */
 private fun OrderRow.firstAnswer(): OrderAnswer.ToPlace = when {
