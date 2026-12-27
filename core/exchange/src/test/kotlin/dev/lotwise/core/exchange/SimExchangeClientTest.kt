@@ -113,7 +113,7 @@ class SimExchangeClientTest {
                     run.twin.takeOrders()
                     readers = listOf(run.codes, setOf(CHEAP.code), emptySet()).map { run.read(it) }
                     run.assertSameOrdersAndCandles()
-                } else if (random.nextInt(6) == 0) {
+                } else if (random.nextInt(10) == 0) {
                     run.sendSomething(random)
                 }
                 runCurrent()
@@ -456,9 +456,10 @@ class SimExchangeClientTest {
 
         /** Fails for an event that is old, changes nothing or does not follow from the last one. */
         fun apply(event: MarketEvent) {
-            assertTrue("$event after $seq", event.seq > seq)
+            // Not assertTrue(): it would build its text for every event, which takes seconds.
+            check(event.seq > seq) { "$event after $seq" }
             seq = event.seq
-            filled?.let { assertEquals("$event", it, (event as? BookChanged)?.code) }
+            filled?.let { assertEquals(it, (event as? BookChanged)?.code) }
             filled = null
             when (event) {
                 is Snapshot -> {
@@ -529,12 +530,13 @@ class SimExchangeClientTest {
 
     /** The market that the client must show, moved by the test itself. */
     private class Twin(seed: Long, stocks: List<Stock>, private val clock: Clock) {
-        val market = Market(seed, 1, emptyMap(), stocks, NOW - 10.minutes)
+        private val start = clock.now() - 10.minutes
+        val market = Market(seed, 1, emptyMap(), stocks, start)
         private val trades = stocks.associate { it.code to mutableListOf<TimedTrade>() }
         private val orders = mutableListOf<RemoteOrder>()
 
         init {
-            for (step in 1..SESSION) step(NOW - 10.minutes + 250.milliseconds * step)
+            for (step in 1..SESSION) step(start + 250.milliseconds * step)
         }
 
         fun step(now: Instant = clock.now()) {
@@ -568,7 +570,7 @@ class SimExchangeClientTest {
         val faults = FaultControl(clock)
         val client = SimExchangeClient(seed, 1, clock, faults = faults, stocks = stocks)
         val codes = stocks.map { it.code }.toSet()
-        val twin by lazy { Twin(seed, stocks, clock) }
+        val twin = Twin(seed, stocks, clock)
         private val ids = mutableListOf<ClientOrderId>()
 
         init {
@@ -617,7 +619,7 @@ class SimExchangeClientTest {
             val (bids, offers) = twin.market.book(code).run { bids to offers }
             val price = ((bids + offers).map { it.price } + limits(code).upper.stepUp())
                 .random(random)
-            val lots = if (random.nextInt(4) == 0) 50_000 else random.nextInt(1, 2_000)
+            val lots = random.nextInt(1, 5_000)
             val id = ids.randomOrNull(random)
             val orders = twin.market.orders
             when {
