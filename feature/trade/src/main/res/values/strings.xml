@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- All names start with "trade_". The app merges the texts of all modules, and two texts with the
+     same name would become one. -->
+<resources>
+    <string name="trade_buy">Buy</string>
+    <string name="trade_sell">Sell</string>
+    <!-- The button that sends the order, as in "Buy 10 lots". -->
+    <string name="trade_buy_lots">Buy %1$s</string>
+    <string name="trade_sell_lots">Sell %1$s</string>
+    <!-- Not a plural resource: Android picks its form by the rules of the phone's language, and
+         Indonesian would give "1 lots". -->
+    <string name="trade_one_lot">1 lot</string>
+    <string name="trade_many_lots">%1$s lots</string>
+
+    <string name="trade_price">Price</string>
+    <string name="trade_price_down">Price one step down</string>
+    <string name="trade_price_up">Price one step up</string>
+    <string name="trade_lots">Lots</string>
+    <string name="trade_lots_down">One lot less</string>
+    <string name="trade_lots_up">One lot more</string>
+    <string name="trade_percent">%1$s%%</string>
+    <!-- For TalkBack -->
+    <string name="trade_percent_spoken">%1$s percent of the most lots that are possible</string>
+
+    <string name="trade_available_cash">Available cash</string>
+    <string name="trade_available_lots">Available lots</string>
+    <string name="trade_held">Held by open orders</string>
+    <string name="trade_value">Value</string>
+    <string name="trade_fee">Fee</string>
+    <string name="trade_total_buy">Total cost</string>
+    <string name="trade_total_sell">You receive</string>
+    <!-- Instead of an amount, while the price or the lots are not valid. TalkBack says the second. -->
+    <string name="trade_no_amount">–</string>
+    <string name="trade_no_amount_spoken">not known yet</string>
+
+    <!-- The problems of an order. For TalkBack, the numbers arrive as words: 1,005 rupiah. -->
+    <string name="trade_problem_lots_range">An order can have %1$s to %2$s.</string>
+    <string name="trade_problem_off_step">The nearest valid prices are %1$s and %2$s.</string>
+    <string name="trade_problem_off_step_highest">The nearest valid price is %1$s.</string>
+    <string name="trade_problem_limits">Only prices from %1$s to %2$s are allowed today.</string>
+    <string name="trade_problem_cash">Not enough cash, %1$s missing.</string>
+    <string name="trade_problem_cash_unknown">Not enough cash.</string>
+    <string name="trade_problem_lots">Not enough lots, %1$s missing.</string>
+    <!-- Follows one of the last three. -->
+    <string name="trade_problem_held">%1$s Open orders hold %2$s.</string>
+
+    <string name="trade_refused_unknown_stock">The exchange refused the order, because it does not have this stock.</string>
+    <string name="trade_refused_lots">The exchange refused the order, because it does not take this number of lots.</string>
+    <string name="trade_refused_limits">The exchange refused the order, because its price was outside the daily limits when it arrived.</string>
+    <string name="trade_refused_never_received">The connection broke before the order reached the exchange. You can send it again.</string>
+    <string name="trade_not_sent">The order was not sent, because it could not be checked without a connection. Try again in a moment.</string>
+    <string name="trade_link_down">No connection to the exchange. You can place the order when it is back.</string>
+
+    <string name="trade_no_connection_title">No connection to the exchange</string>
+    <string name="trade_no_connection_message">The app tries again by itself. The ticket appears when it is connected.</string>
+</resources>

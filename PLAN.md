@@ -122,7 +122,7 @@ How to read a slice:
 - [ ] **S24 [agent] Candle chart.** After: S23. Owns: `:feature:stock`. Spec: §7 Stock, §5.4.
   - Test first: the pure function that turns candles and a size into shapes: highest price at the top, lowest at the bottom, a flat session drawn as a centred line, and a touch position mapped to the right candle.
   - Done when: they pass, the chart is drawn on a Compose `Canvas` without a chart library, and dragging shows one candle's values.
-- [ ] **S25 [agent] [money] Order ticket.** After: S17, S19, S19a. Owns: `:feature:trade`. Spec: §7 Ticket, §4.5.
+- [x] **S25 [agent] [money] Order ticket.** After: S17, S19, S19a. Owns: `:feature:trade`. Spec: §7 Ticket, §4.5.
   - Test first: value, fee and total of the §4.3 example, the 25 / 50 / 75 / 100% buttons, step buttons that cross a band edge, a problem shown under its field, and two quick taps that place one order.
   - Done when: they pass for buy and sell, and a half-filled ticket survives a recreated screen.
 - [ ] **S26 [agent] Orders.** After: S18, S25. Owns: `:feature:trade`. Spec: §7 Orders.
