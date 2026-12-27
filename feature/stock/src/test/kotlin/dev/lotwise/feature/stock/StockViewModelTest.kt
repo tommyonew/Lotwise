@@ -1,0 +1,162 @@
+package dev.lotwise.feature.stock
+
+import app.cash.turbine.test
+import dev.lotwise.core.data.StockQuote
+import dev.lotwise.core.data.stockQuote
+import dev.lotwise.core.model.Lots
+import dev.lotwise.core.model.Price
+import dev.lotwise.core.model.Rupiah
+import dev.lotwise.core.ui.PriceChange
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Instant
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toImmutableList
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Before
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class StockViewModelTest {
+    private val repository = market()
+
+    @Before
+    fun setMain() = Dispatchers.setMain(StandardTestDispatcher())
+
+    @After
+    fun resetMain() = Dispatchers.resetMain()
+
+    @Test
+    fun `it is loading until the stock comes, and then follows it`() = runTest {
+        viewModel().uiState.test {
+            assertEquals(StockUiState.Loading, awaitItem())
+
+            repository.setStock(CACAO, stockQuote(64))
+            runCurrent()
+            expectNoEvents()
+
+            repository.setStock(
+                code = BANKA,
+                quote = StockQuote(
+                    price = Price(1_005),
+                    reference = Price(1_000),
+                    open = Price(1_010),
+                    high = Price(1_030),
+                    low = Price(990),
+                    value = Rupiah(0),
+                ),
+                bids = levels(1_000 to 120, 995 to 340),
+                offers = levels(1_005 to 80),
+            )
+            val header = StockHeader(
+                code = BANKA,
+                name = "Banka Company",
+                change = PriceChange(last = Price(1_005), reference = Price(1_000)),
+                open = Price(1_010),
+                high = Price(1_030),
+                low = Price(990),
+            )
+            val book = book(bids = listOf(1_000 to 120, 995 to 340), offers = listOf(1_005 to 80))
+            assertEquals(StockUiState.Loaded(header, book), awaitItem())
+
+            repository.setStock(BANKA, stockQuote(1_010, reference = 1_000))
+            val next = awaitItem() as StockUiState.Loaded
+            assertEquals(Price(1_010), next.header.change.last)
+            assertEquals(book(), next.book)
+        }
+    }
+
+    @Test
+    fun `it has the best five levels of each side`() = runTest {
+        repository.setStock(
+            code = BANKA,
+            bids = levels(1_000 to 1, 995 to 2, 990 to 3, 985 to 4, 980 to 5, 975 to 6),
+            offers = levels(
+                1_005 to 7,
+                1_010 to 8,
+                1_015 to 9,
+                1_020 to 10,
+                1_025 to 11,
+                1_030 to 12,
+            ),
+        )
+
+        viewModel().uiState.test {
+            assertEquals(StockUiState.Loading, awaitItem())
+            assertEquals(
+                book(
+                    bids = listOf(1_000 to 1, 995 to 2, 990 to 3, 985 to 4, 980 to 5),
+                    offers = listOf(1_005 to 7, 1_010 to 8, 1_015 to 9, 1_020 to 10, 1_025 to 11),
+                ),
+                (awaitItem() as StockUiState.Loaded).book,
+            )
+        }
+    }
+
+    @Test
+    fun `without a price, a lost connection is shown until the stock comes`() = runTest {
+        repository.downSince.value = Instant.fromEpochSeconds(0)
+
+        viewModel().uiState.test {
+            assertEquals(StockUiState.Loading, awaitItem())
+            assertEquals(StockUiState.NoConnection, awaitItem())
+
+            repository.downSince.value = null
+            assertEquals(StockUiState.Loading, awaitItem())
+
+            repository.setStock(BANKA)
+            assertEquals(Price(1_005), (awaitItem() as StockUiState.Loaded).header.change.last)
+        }
+    }
+
+    @Test
+    fun `with a price, a lost connection changes nothing`() = runTest {
+        repository.setStock(BANKA)
+
+        viewModel().uiState.test {
+            assertEquals(StockUiState.Loading, awaitItem())
+            assertEquals(Price(1_005), (awaitItem() as StockUiState.Loaded).header.change.last)
+
+            repository.downSince.value = Instant.fromEpochSeconds(0)
+            runCurrent()
+            expectNoEvents()
+        }
+    }
+
+    // The connection to the exchange is open as long as somebody collects the stock.
+    @Test
+    fun `it follows the stock for 5 seconds after the screen has gone, so a rotation is no gap`() =
+        runTest {
+            val watchers = repository.downSince.subscriptionCount
+            repository.setStock(BANKA)
+            viewModel().uiState.test {
+                assertEquals(StockUiState.Loading, awaitItem())
+                assertEquals(Price(1_005), (awaitItem() as StockUiState.Loaded).header.change.last)
+            }
+
+            advanceTimeBy(5.seconds - 1.milliseconds)
+            assertEquals(1, watchers.value)
+
+            advanceTimeBy(2.milliseconds)
+            assertEquals(0, watchers.value)
+        }
+
+    private fun viewModel() = StockViewModel(BANKA.value, repository)
+
+    private fun book(
+        bids: List<Pair<Int, Int>> = persistentListOf(),
+        offers: List<Pair<Int, Int>> = persistentListOf(),
+    ) = OrderBook(bids.toBookLevels(), offers.toBookLevels())
+
+    private fun List<Pair<Int, Int>>.toBookLevels() =
+        map { (price, lots) -> BookLevel(Price(price), Lots(lots)) }.toImmutableList()
+}
