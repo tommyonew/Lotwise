@@ -151,3 +151,35 @@ A decision who may change `build-logic`:
 
 Until then, the lead runs `kspDebugUnitTestKotlin hiltJavaCompileDebugUnitTest` as its own build before
 each gate on `main`. The gate then finds that code finished, and every check still runs.
+
+## S26 2026-12-27
+
+S26 is merged. This question is from its review and blocks nothing.
+
+**Tried**
+
+A second agent has followed every order of events between the ticket, the repository and the exchange.
+It found no wrong amount. One case cannot be solved in `:feature:trade`.
+
+**Failure**
+
+Read in the code, not seen in a run:
+
+1. An order is 10 lots at 1.000. A first ticket lowers it to 5 lots. The exchange has the change, but
+   the answer gets lost, and the user closes the ticket.
+2. A second ticket still shows 10 lots. The user only changes the price to 1.010.
+3. The user taps right after the reconnect, before the 5 lots reach the ticket. The repository finds the
+   5 lots first, and then sends the 10 from the ticket.
+
+The order then holds Rp1.011.515 instead of Rp505.758. The ticket has shown 10 lots and that total, so
+it sends what the user has seen, but not what the user wanted. The time for this is very short.
+`amend(id, price, lots)` does not know which order the ticket has shown.
+
+**Needs**
+
+A decision about `OrderRepository.amend` in `:core:data`:
+
+- **A (recommended).** A small slice tells `amend` which price and lots the ticket has shown. If the order
+  is another one by then, nothing is sent, and the ticket shows the new numbers. This is the same idea as
+  the filled lots in SPEC §4.5.
+- **B.** Leave it, because it is rare and the ticket shows what it sends.
