@@ -16,7 +16,9 @@ import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -122,6 +124,29 @@ class MarketViewModelTest {
 
             stored.complete(persistentSetOf(StockCode("BANKA")))
             assertEquals(loaded(banka.copy(isInWatchlist = true)), state)
+        }
+    }
+
+    // Loading takes the list off the screen, and with it the place to which it was scrolled.
+    @Test
+    fun `the list is not loading again when the user comes back from a stock`() = runTest {
+        repository.setPrice("BANKA", 1_005)
+        repository.setStars("BANKA")
+        val stored = object : MarketRepository by repository {
+            override val watchlist = repository.watchlist.onStart { delay(10.milliseconds) }
+        }
+        val viewModel = viewModel(stored)
+        val list = loaded(banka.copy(isInWatchlist = true))
+        viewModel.uiState.test {
+            assertEquals(MarketUiState.Loading, awaitItem())
+            assertEquals(list, awaitItem())
+        }
+        advanceTimeBy(6.seconds)
+
+        viewModel.uiState.test {
+            assertEquals(list, awaitItem())
+            advanceTimeBy(11.milliseconds)
+            expectNoEvents()
         }
     }
 
