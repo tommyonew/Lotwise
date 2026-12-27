@@ -44,3 +44,33 @@ One of these rules in SPEC.md:
 - **C. An amend is a cancel and a new order.** The new order is sent when the final fills of the old
   one are known. It is always safe, but the order gets a new id, loses its place and appears twice in
   the history. It changes §4.5, §5.1 and §7.
+
+## S18 2026-12-27
+
+Not blocked. One rare wrong profit is left, because its fix is in `:core:exchange`, which S18 does not own.
+
+**Tried**
+
+S18 stores the fills that the app missed in the order of their time, because the profit of a sell
+depends on the fills before it. `RemoteFill` has nothing else that puts the fills of two orders in order.
+
+**Failure**
+
+Two missed fills of the same stock are stored in the wrong order when their times are equal, or when the
+phone's clock was set back between them. Example: 10 lots with a basis of Rp1.001.500, a buy and a sell
+of 10 lots at 1,100. The realised profit is then Rp95.750 instead of Rp45.675, and the basis is too high
+by the same amount. Cash and lots stay right.
+
+It takes two fills while the link is down or the app is not visible, a buy and a sell of the same stock,
+and two equal clock readings (or a clock that is set back) in between.
+
+**Needs**
+
+A decision whether to fix it, in a small slice that owns `:core:exchange`:
+
+- **A (recommended).** The exchange uses a time for its fills that always grows, at least 1 millisecond
+  after the last one, also when the clock is set back. It is a few lines in `SimExchange`, and nothing
+  changes in `:core:data`.
+- **B.** Leave it and accept the rare wrong profit.
+
+No other slice depends on this.
