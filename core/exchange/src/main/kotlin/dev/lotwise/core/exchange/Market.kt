@@ -1,0 +1,129 @@
+package dev.lotwise.core.exchange
+
+import dev.lotwise.core.model.Price
+import dev.lotwise.core.model.StockCode
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Instant
+
+/** The pause between two market steps (SPEC.md §5.2). */
+internal val STEP = 250.milliseconds
+
+private const val STEPS_PER_CANDLE = 40
+
+private const val CANDLES_PER_SESSION = 60
+
+/** 10 minutes (SPEC.md §5.4). */
+internal const val STEPS_PER_SESSION = CANDLES_PER_SESSION * STEPS_PER_CANDLE
+
+/**
+ * All stocks of the exchange, step by step and session after session (SPEC.md §5.4).
+ *
+ * The first session begins at [start] with the id [firstSessionId]. Its references are the
+ * [savedPrices], and for a stock without one its start price. The same arguments and the same times
+ * always give the same sessions.
+ *
+ * It is not safe to use from two coroutines at once. [SimExchange] takes care of that.
+ */
+internal class Market(
+    seed: Long,
+    firstSessionId: Long,
+    savedPrices: Map<StockCode, Price>,
+    stocks: List<Stock>,
+    start: Instant,
+) {
+    /** The id of the running session. */
+    var sessionId: Long = firstSessionId
+        private set
+
+    private var stepsInSession = 0
+
+    // The session id is a part of the seed. Without it, every start of the app would replay the same
+    // moves, only from other prices.
+    private val listings = stocks.associate { stock ->
+        val price = savedPrices[stock.code] ?: stock.startPrice
+        val market = StockMarket(seed * MORE_THAN_ALL_SESSIONS + firstSessionId, stock, price)
+        stock.code to Listing(market, price, start)
+    }
+
+    /** The running session of a stock. */
+    fun quote(code: StockCode): Quote = listings.getValue(code).quote
+
+    /** The candles of the session before and of the running one, up to the unfinished candle. */
+    fun candles(code: StockCode): List<Candle> = listings.getValue(code).candles
+
+    /**
+     * Runs one market step of every stock, which ends at [now]. The last step of a candle also starts
+     * the next candle, and the last step of a session also starts the next session.
+     *
+     * Returns what has changed, in this order.
+     */
+    fun step(now: Instant): List<MarketUpdate> {
+        val updates = mutableListOf<MarketUpdate>()
+        for ((code, listing) in listings) {
+            val step = listing.step()
+            updates += MarketUpdate.Stepped(code, step, listing.quote)
+        }
+
+        stepsInSession++
+        if (stepsInSession % STEPS_PER_CANDLE == 0) {
+            for (listing in listings.values) listing.startCandle(now)
+        }
+        if (stepsInSession == STEPS_PER_SESSION) {
+            stepsInSession = 0
+            sessionId++
+            for (listing in listings.values) listing.startSession()
+            updates += MarketUpdate.SessionStarted(sessionId)
+        }
+        return updates
+    }
+
+    /** One stock with its running session. */
+    private class Listing(private val market: StockMarket, price: Price, start: Instant) {
+        var quote = Quote(reference = price)
+            private set
+
+        private var finishedCandles = emptyList<Candle>()
+
+        private var candle = Candle(start, lastPrice = price)
+
+        val candles: List<Candle> get() = finishedCandles + candle
+
+        fun step(): MarketStep {
+            val step = market.step()
+            step.trade?.let { trade ->
+                quote = quote.after(trade)
+                candle = candle.after(trade)
+            }
+            return step
+        }
+
+        fun startCandle(now: Instant) {
+            finishedCandles = candles
+            candle = Candle(now, lastPrice = quote.price)
+        }
+
+        fun startSession() {
+            market.resetReference()
+            quote = Quote(reference = quote.price)
+            // Only the session that has just ended. Otherwise the list would grow for ever.
+            finishedCandles = finishedCandles.takeLast(CANDLES_PER_SESSION)
+        }
+    }
+
+    private companion object {
+        /**
+         * A prime above the number of sessions in 19 years. So a seed with one session id never gives
+         * the same number as a neighbouring seed with another one.
+         */
+        const val MORE_THAN_ALL_SESSIONS = 1_000_003L
+    }
+}
+
+/** Something that a step of the [Market] changed. */
+internal sealed interface MarketUpdate {
+    /** One stock did its part of a step. The [quote] is the one after it. */
+    data class Stepped(val code: StockCode, val step: MarketStep, val quote: Quote) : MarketUpdate
+
+    /** The session before is over, and this one runs. */
+    data class SessionStarted(val sessionId: Long) : MarketUpdate
+}

@@ -68,7 +68,7 @@ How to read a slice:
 - [x] **S10 [agent] Order book and trades.** After: S09. Owns: `:core:exchange`. Spec: §5.2.
   - Test first: properties: 5 levels per side with no gaps, best bid below best offer, each trade at the best bid or best offer.
   - Done when: they pass for all 30 stocks over a full session, including stocks at a daily limit, where one side may have fewer levels.
-- [ ] **S11 [agent] Sessions and candles.** After: S10. Owns: `:core:exchange`. Spec: §5.4.
+- [x] **S11 [agent] Sessions and candles.** After: S10. Owns: `:core:exchange`. Spec: §5.4.
   - Test first: with virtual time, a session has 60 candles, each candle's high and low contain its open and close, and the last price becomes the next reference.
   - Done when: they pass, the start-up session for all stocks takes under 1 second on the computer, and the start prices and the first session id are constructor parameters.
 - [ ] **S12 [agent] [money] The user's orders.** After: S06, S11. Owns: `:core:exchange`. Spec: §5.3.
