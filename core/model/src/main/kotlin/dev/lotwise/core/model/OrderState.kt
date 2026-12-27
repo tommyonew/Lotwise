@@ -25,10 +25,14 @@ enum class OrderState {
     ;
 
     /** Whether the order can never change again. */
-    val isFinal: Boolean get() = TODO()
+    val isFinal: Boolean
+        get() = when (this) {
+            Sending, Open, Partial -> false
+            Filled, Cancelled, Expired, Rejected -> true
+        }
 
     /** Whether the order holds cash (a buy) or lots (a sell) for what is not filled yet. */
-    val holdsCashOrLots: Boolean get() = TODO()
+    val holdsCashOrLots: Boolean get() = !isFinal
 }
 
 /** What can happen to an order. */
@@ -40,7 +44,7 @@ sealed interface OrderEvent {
     /** A trade of [lots] at [price]. The constructor throws for 0 lots. */
     data class Fill(val price: Price, val lots: Lots) : OrderEvent {
         init {
-            TODO()
+            require(lots > Lots(0)) { "A fill has at least 1 lot" }
         }
     }
 

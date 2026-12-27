@@ -8,6 +8,8 @@ package dev.lotwise.core.model
 @JvmInline
 value class StockCode(val value: String) {
     init {
-        TODO()
+        require(value.length == 5 && value.all { it in 'A'..'Z' }) {
+            "'$value' is not a stock code"
+        }
     }
 }
