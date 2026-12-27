@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -25,10 +26,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.PreviewLightDark
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -39,13 +42,15 @@ import dev.lotwise.core.ui.ErrorState
 import dev.lotwise.core.ui.LoadingState
 import dev.lotwise.core.ui.LotwiseTheme
 import dev.lotwise.core.ui.PriceChange
+import java.time.ZoneId
+import kotlin.time.Instant
 import kotlinx.collections.immutable.persistentListOf
 
 /** In a wider line, the eye would lose the way from a label to its value. */
 private val MaxContentWidth = 640.dp
 
 /**
- * One stock with its prices of the day and its order book.
+ * One stock with its prices of the day, its order book and its latest trades.
  *
  * The [contentPadding] is the space that the bars of the app cover. The content scrolls behind the
  * upper one, and the buttons stay above the lower one.
@@ -92,7 +97,7 @@ internal fun StockContent(
         )
 
         is StockUiState.Loaded ->
-            LoadedStock(state, onPriceClick, onBuy, onSell, modifier, contentPadding)
+            LoadedStock(state, onPriceClick, onBuy, onSell, modifier, contentPadding, listState)
     }
 }
 
@@ -104,21 +109,41 @@ private fun LoadedStock(
     onSell: () -> Unit,
     modifier: Modifier,
     contentPadding: PaddingValues,
+    listState: LazyListState,
 ) {
     val direction = LocalLayoutDirection.current
     val start = contentPadding.calculateStartPadding(direction)
     val end = contentPadding.calculateEndPadding(direction)
+    // Remembered, because every trade would be composed again for a new object of the same zone.
+    val phoneZone = ZoneId.systemDefault()
+    val zone = remember(phoneZone) { phoneZone }
     Column(modifier.fillMaxSize()) {
         LazyColumn(
             modifier = Modifier.weight(1f),
-            contentPadding =
-                PaddingValues(start = start, top = contentPadding.calculateTopPadding(), end = end),
+            state = listState,
+            contentPadding = PaddingValues(
+                start = start,
+                top = contentPadding.calculateTopPadding(),
+                end = end,
+                bottom = LotwiseTheme.spacing.medium,
+            ),
         ) {
             item(key = "header") {
                 StockHeaderSection(state.header, Modifier.centeredContent())
             }
             item(key = "book") {
                 OrderBookSection(state.book, onPriceClick, Modifier.centeredContent())
+            }
+            item(key = "trades") {
+                TradesTitle(
+                    isEmpty = state.trades.isEmpty(),
+                    modifier = Modifier.centeredContent(LotwiseTheme.spacing.extraSmall),
+                )
+            }
+            // With the number as the key, the list stays where it is when new trades come in above
+            // the one at its top edge.
+            items(state.trades, key = { it.number }) { trade ->
+                TradeRow(trade, zone, Modifier.centeredContent(LotwiseTheme.spacing.extraSmall))
             }
         }
         val bottom = contentPadding.calculateBottomPadding()
@@ -148,11 +173,14 @@ private fun BuyAndSell(onBuy: () -> Unit, onSell: () -> Unit, contentPadding: Pa
     }
 }
 
-/** In the middle of a wide screen, and with a distance to the edges of a narrow one. */
-private fun Modifier.centeredContent() = fillMaxWidth()
+/**
+ * In the middle of a wide screen, and with a distance to the edges of a narrow one. The [vertical]
+ * distance is that to the content above and below.
+ */
+private fun Modifier.centeredContent(vertical: Dp = LotwiseTheme.spacing.medium) = fillMaxWidth()
     .wrapContentWidth()
     .widthIn(max = MaxContentWidth)
-    .padding(LotwiseTheme.spacing.medium)
+    .padding(horizontal = LotwiseTheme.spacing.medium, vertical = vertical)
 
 @PreviewLightDark
 @Composable
@@ -172,5 +200,9 @@ private fun StockContentPreview() = LotwiseTheme {
         ),
         offers = persistentListOf(BookLevel(Price(1_005), Lots(1_340))),
     )
-    Surface { StockContent(StockUiState.Loaded(header, book), {}, {}, {}) }
+    val trades = persistentListOf(
+        Trade(number = 2, Price(1_005), Lots(1_174), at = Instant.fromEpochSeconds(9)),
+        Trade(number = 1, Price(1_000), Lots(12), at = Instant.fromEpochSeconds(5)),
+    )
+    Surface { StockContent(StockUiState.Loaded(header, book, trades), {}, {}, {}) }
 }

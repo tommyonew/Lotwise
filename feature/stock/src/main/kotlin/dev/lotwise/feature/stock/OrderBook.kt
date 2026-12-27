@@ -93,24 +93,28 @@ private fun BookSide(
                 style = MaterialTheme.typography.bodyMedium,
             )
         }
-        levels.forEach { level ->
-            // With the key, a touch belongs to a price and not to a place. Otherwise the finger
-            // would choose the price that has just arrived under it.
-            key(level.price.value) {
-                Level(side, level, largest, barColor, onClick = { onPriceClick(level.price) })
+        // At a daily limit there are fewer levels. The space stays, so that what is below the book
+        // does not move while the user reads it.
+        Column(Modifier.heightIn(min = MinLevelHeight * MAX_LEVELS)) {
+            levels.forEach { level ->
+                // With the key, a touch belongs to a price and not to a place. Otherwise the finger
+                // would choose the price that has just arrived under it.
+                key(level.price.value) {
+                    Level(side, level, largest, barColor, onClick = { onPriceClick(level.price) })
+                }
             }
-        }
-        if (levels.isEmpty()) {
-            Text(
-                text = stringResource(side.empty),
-                modifier = Modifier
-                    .padding(horizontal = LotwiseTheme.spacing.small)
-                    // On the line of the best price of the other side.
-                    .heightIn(min = MinLevelHeight)
-                    .wrapContentHeight(),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.bodyMedium,
-            )
+            if (levels.isEmpty()) {
+                Text(
+                    text = stringResource(side.empty),
+                    modifier = Modifier
+                        .padding(horizontal = LotwiseTheme.spacing.small)
+                        // On the line of the best price of the other side.
+                        .heightIn(min = MinLevelHeight)
+                        .wrapContentHeight(),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
         }
     }
 }

@@ -1,5 +1,6 @@
 package dev.lotwise.feature.stock
 
+import androidx.compose.runtime.Immutable
 import dev.lotwise.core.model.DailyLimits
 import dev.lotwise.core.model.Lots
 import dev.lotwise.core.model.Price
@@ -18,9 +19,12 @@ internal sealed interface StockUiState {
     /** The link is down, and there has not been a price yet. */
     data object NoConnection : StockUiState
 
-    data class Loaded(val header: StockHeader, val book: OrderBook) : StockUiState {
-        val trades: ImmutableList<Trade> get() = TODO("S23")
-    }
+    /** The [trades] are in the order in which the screen shows them. */
+    data class Loaded(
+        val header: StockHeader,
+        val book: OrderBook,
+        val trades: ImmutableList<Trade>,
+    ) : StockUiState
 }
 
 /** The last price and the previous close are in [change]. */
@@ -47,4 +51,5 @@ internal data class OrderBook(
 internal data class BookLevel(val price: Price, val lots: Lots)
 
 /** A trade of the market. Two of them can have the same time, but never the same [number]. */
+@Immutable // Compose does not know that an Instant never changes.
 internal data class Trade(val number: Long, val price: Price, val lots: Lots, val at: Instant)
