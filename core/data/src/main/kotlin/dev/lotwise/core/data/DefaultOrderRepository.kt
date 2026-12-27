@@ -61,8 +61,8 @@ internal class DefaultOrderRepository(
     private val lock = Mutex()
 
     /**
-     * The orders with an amend whose reply got lost. Their price and lots are not known, and they
-     * can hold more than what is stored. It is used only inside the [lock]. It does not have to
+     * The orders with an amend of which the result is not known or not stored. At the exchange they
+     * can hold more than what is stored here. It is used only inside the [lock]. It does not have to
      * survive the process, because the exchange does not either.
      */
     private val unclear = mutableSetOf<ClientOrderId>()
@@ -133,13 +133,14 @@ internal class DefaultOrderRepository(
             val problems = checkOrder(draft, stored.toAccount(), market.limitsOf(order.code))
             if (problems.isNotEmpty()) return@request Problems(problems.toImmutableList())
 
+            // It stays there when anything below fails, also the write of an accepted amend.
+            unclear += id
             val result = try {
                 client.amend(id, order.filledLots, Price(price), lots)
             } catch (_: LinkDown) {
-                unclear += id
                 return@request Unknown
             }
-            when (result) {
+            val answer = when (result) {
                 SubmitResult.Accepted -> {
                     // Not before the answer: until then a fill at the old price can still come.
                     dao.setPriceAndLots(id, Price(price), lots)
@@ -148,6 +149,8 @@ internal class DefaultOrderRepository(
 
                 is SubmitResult.Refused -> result.reason.toAmendAnswer()
             }
+            unclear -= id
+            answer
         }
 
     override suspend fun cancel(id: ClientOrderId): OrderAnswer.ToCancel = request {
@@ -178,12 +181,14 @@ internal class DefaultOrderRepository(
     /** Stores what an event says. It has all fills so far, but it can be older than the rows. */
     private suspend fun apply(remote: RemoteOrder) {
         val id = remote.clientOrderId
-        // The fills may not fit the price and the lots that are stored.
-        if (id in unclear) return
-
         database.withWriteTransaction {
             val stored = checkNotNull(dao.find(id)) { "The exchange has an unknown order: $remote" }
             if (stored.state.isFinal) return@withWriteTransaction
+            // From after an unclear amend, so the fills may not fit what is stored. Those from before
+            // it do, and they must not wait: the profit of a sell depends on the buys before it.
+            val isAmended = remote.limitPrice != stored.limitPrice || remote.lots != stored.lots
+            if (id in unclear && isAmended) return@withWriteTransaction
+
             dao.insertFills(remote.fills.map { FillRow(id, it.fillNo, it.price, it.lots, it.at) })
             // An old event does not know the fills that are stored already.
             val isOld = remote.state == OrderState.Open && stored.state == OrderState.Partial

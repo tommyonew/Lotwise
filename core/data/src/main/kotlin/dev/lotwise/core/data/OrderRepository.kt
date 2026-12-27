@@ -60,7 +60,8 @@ sealed interface OrderAnswer {
 
     /**
      * Nothing was sent or stored, because something is not known without a connection: the daily
-     * limits before the very first one, or the result of an amend whose answer got lost.
+     * limits before the very first one, or what an amend did whose answer got lost or could not be
+     * stored.
      */
     data object NoConnection : ToPlace, ToAmend
 }
