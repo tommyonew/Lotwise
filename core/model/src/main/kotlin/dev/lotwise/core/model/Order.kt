@@ -65,11 +65,10 @@ data class Order(
      * a fill of more than the remaining lots.
      */
     fun after(event: OrderEvent): Order {
-        val atExchange = state == OrderState.Open || state == OrderState.Partial
         val isLegal = when (event) {
             OrderEvent.Accepted, OrderEvent.Refused -> state == OrderState.Sending
-            is OrderEvent.Fill -> atExchange && event.lots <= remainingLots
-            OrderEvent.Cancel, OrderEvent.SessionEnd -> atExchange
+            is OrderEvent.Fill -> state.isAtExchange && event.lots <= remainingLots
+            OrderEvent.Cancel, OrderEvent.SessionEnd -> state.isAtExchange
         }
         check(isLegal) { "An order that is $state with $remainingLots left cannot take $event" }
 

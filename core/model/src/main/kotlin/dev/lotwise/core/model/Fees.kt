@@ -30,7 +30,11 @@ fun sellNet(value: Rupiah): Rupiah = value - sellFee(value)
  * number of fills never changes what the order costs (SPEC.md §4.3).
  */
 fun buyCharge(filledValue: Rupiah, price: Price, lots: Lots): Rupiah =
-    buyCost(filledValue + price * lots) - buyCost(filledValue)
+    buyCharge(filledValue, price * lots)
+
+/** What the buyer pays for shares with this [value], after fills of [filledValue]. */
+internal fun buyCharge(filledValue: Rupiah, value: Rupiah): Rupiah =
+    buyCost(filledValue + value) - buyCost(filledValue)
 
 /**
  * What the seller receives for one fill of [lots] at [price]. [filledValue] is the total value of
