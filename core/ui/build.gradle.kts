@@ -21,6 +21,6 @@ dependencies {
     testFixturesImplementation(libs.androidx.compose.foundation)
     testFixturesImplementation(libs.androidx.compose.material3)
     testFixturesImplementation(libs.roborazzi)
-    testFixturesImplementation(libs.roborazzi.compose)
+    testFixturesImplementation(libs.androidx.compose.ui.test.junit4)
     testFixturesImplementation(libs.robolectric)
 }

@@ -4,6 +4,7 @@ import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Card
@@ -82,7 +83,7 @@ class ComponentScreenshotTest {
     /** The strongest moment of a flash, which a picture of [PriceFlash] itself would not hit. */
     @Composable
     private fun Flash(color: Color) {
-        Row(
+        FlowRow(
             modifier = Modifier.background(color).padding(LotwiseTheme.spacing.extraSmall),
             horizontalArrangement = Arrangement.spacedBy(LotwiseTheme.spacing.small),
         ) {

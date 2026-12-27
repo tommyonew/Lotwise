@@ -1,11 +1,13 @@
 package dev.lotwise.core.ui
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -54,6 +56,37 @@ class ValueTextsTest {
         show {}
 
         assertEquals(3, setOf(prices.up, prices.down, prices.unchanged).size)
+    }
+
+    // The arrow comes from another font, whose lines are higher. A list would jump by a pixel or
+    // more whenever a price leaves its reference.
+    @Test
+    @Config(qualifiers = "xhdpi")
+    fun `a line with an arrow has the height and the baseline of a line without one`() {
+        show {
+            Column {
+                val typography = MaterialTheme.typography
+                val styles =
+                    listOf(typography.bodySmall, typography.bodyLarge, typography.titleLarge)
+                styles.forEach { style ->
+                    ChangeText(
+                        PriceChange(last = Price(810), reference = Price(800)),
+                        style = style,
+                    )
+                    ChangeText(
+                        PriceChange(last = Price(800), reference = Price(800)),
+                        style = style,
+                    )
+                }
+            }
+        }
+
+        repeat(3) { style ->
+            val withArrow = compose.onAllNodesWithText("▲ +1,25%")[style].textLayout()
+            val without = compose.onAllNodesWithText("0,00%")[style].textLayout()
+            assertEquals("height $style", without.size.height, withArrow.size.height)
+            assertEquals("baseline $style", without.firstBaseline, withArrow.firstBaseline)
+        }
     }
 
     // A line without a letter takes the direction of the phone, which would show "%1,25+ ▲".
