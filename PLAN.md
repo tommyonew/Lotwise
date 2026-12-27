@@ -71,7 +71,7 @@ How to read a slice:
 - [x] **S11 [agent] Sessions and candles.** After: S10. Owns: `:core:exchange`. Spec: §5.4.
   - Test first: with virtual time, a session has 60 candles, each candle's high and low contain its open and close, and the last price becomes the next reference.
   - Done when: they pass, the start-up session for all stocks takes under 1 second on the computer, and the start prices and the first session id are constructor parameters.
-- [ ] **S12 [agent] [money] The user's orders.** After: S06, S11. Owns: `:core:exchange`. Spec: §5.3.
+- [x] **S12 [agent] [money] The user's orders.** After: S06, S11. Owns: `:core:exchange`. Spec: §5.3.
   - Test first: with a scripted order book: a full fill, a fill across two levels at two prices, a partial fill that stays open, a refused price, an amend, a cancel, an expiry at session end, and the same `ClientOrderId` sent twice.
   - Done when: all cases pass for buy and for sell, and an order never fills beyond its lots or at a price worse than its limit.
 - [ ] **S13 [agent] Connection and faults.** After: S12. Owns: `:core:exchange`. Spec: §5.1, §5.5.

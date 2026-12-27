@@ -1,5 +1,7 @@
 package dev.lotwise.core.exchange
 
+import dev.lotwise.core.model.ClientOrderId
+import dev.lotwise.core.model.Lots
 import dev.lotwise.core.model.Price
 import dev.lotwise.core.model.StockCode
 import kotlin.time.Clock
@@ -24,24 +26,25 @@ internal class SimExchange(
 ) {
     private val mutex = Mutex()
 
-    /** The market, as soon as the start-up session is over. */
-    private val startedMarket = CompletableDeferred<Market>()
+    /** The market and the one who gets its changes, as soon as the start-up session is over. */
+    private val started = CompletableDeferred<Started>()
 
     /**
      * Runs the start-up session at full speed and then the live ones, until the caller is cancelled.
-     * [onStep] gets the changes of each live step before anybody else gets to the market.
+     * [onUpdates] gets the changes of each live step and of each request of the user, before anybody
+     * else gets to the market.
      *
      * Throws when it is called a second time.
      */
-    suspend fun run(onStep: (List<MarketUpdate>) -> Unit): Nothing {
+    suspend fun run(onUpdates: (List<MarketUpdate>) -> Unit): Nothing {
         val market = marketAfterStartUp()
-        check(startedMarket.complete(market)) { "The exchange has already run" }
+        check(started.complete(Started(market, onUpdates))) { "The exchange has already run" }
 
         while (true) {
             // A pause, and not a time for each step: after the phone has slept for hours, the
             // exchange goes on where it was and does not make up for thousands of steps.
             delay(STEP)
-            mutex.withLock { onStep(market.step(clock.now())) }
+            mutex.withLock { onUpdates(market.step(clock.now())) }
         }
     }
 
@@ -51,8 +54,32 @@ internal class SimExchange(
      * The market must not leave the [block].
      */
     suspend fun <T> withMarket(block: (Market) -> T): T {
-        val market = startedMarket.await()
+        val (market) = started.await()
         return mutex.withLock { block(market) }
+    }
+
+    // These four wait like withMarket, and have the meaning of SPEC.md §5.1.
+
+    suspend fun submit(request: OrderRequest): SubmitResult =
+        change { orders, report -> orders.submit(request, clock.now(), report) }
+
+    suspend fun amend(id: ClientOrderId, price: Price, lots: Lots): SubmitResult =
+        change { orders, report -> orders.amend(id, price, lots, clock.now(), report) }
+
+    suspend fun cancel(id: ClientOrderId): SubmitResult =
+        change { orders, report -> orders.cancel(id, report) }
+
+    suspend fun orderState(id: ClientOrderId): RemoteOrder? = withMarket { it.orders.find(id) }
+
+    private suspend fun <T> change(block: (UserOrders, (MarketUpdate) -> Unit) -> T): T {
+        val (market, onUpdates) = started.await()
+        // Nothing in the block suspends. So who is cancelled has changed all of it or nothing.
+        return mutex.withLock {
+            val updates = mutableListOf<MarketUpdate>()
+            val result = block(market.orders, updates::add)
+            if (updates.isNotEmpty()) onUpdates(updates)
+            result
+        }
     }
 
     /** The session before the live one. It has the times that end now. */
@@ -66,4 +93,6 @@ internal class SimExchange(
         }
         return market
     }
+
+    private data class Started(val market: Market, val onUpdates: (List<MarketUpdate>) -> Unit)
 }
