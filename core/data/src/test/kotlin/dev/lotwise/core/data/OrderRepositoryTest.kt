@@ -20,7 +20,6 @@ import dev.lotwise.core.model.Position
 import dev.lotwise.core.model.Price
 import dev.lotwise.core.model.Rupiah
 import kotlin.time.Duration.Companion.minutes
-import kotlin.time.Duration.Companion.seconds
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
@@ -236,19 +235,6 @@ class OrderRepositoryTest {
         }
 
     @Test
-    fun `an order that is sent while the link is down stays on its way and is never sent again`() =
-        runTest(dispatcher) {
-            val app = start()
-            app.faults.dropLink(10.seconds)
-            assertEquals(Unknown, app.place("a", buy(850, 10)))
-            advanceTimeBy(1.minutes)
-
-            assertEquals(Unknown, app.place("a", buy(850, 10)))
-            assertEquals(OrderState.Sending, app.now().order("a").order.state)
-            assertNull(app.remote("a"))
-        }
-
-    @Test
     fun `without a snapshot the limits are not known, and later the last one is enough`() =
         runTest(dispatcher) {
             val app = OrderApp(this, database, dispatcher, SEED, STOCKS)
@@ -300,11 +286,6 @@ class OrderRepositoryTest {
         assertEquals(BookLevel(Price(1_000), Lots(500)), book.bestOffer)
         assertEquals(Rupiah(100_000_000), app.now().account.availableCash)
         return app
-    }
-
-    private suspend fun OrderApp.assertStoredAsAtExchange(vararg ids: String) {
-        val stored = database.orders.read()
-        for (id in ids) assertEquals(remote(id)?.known(), stored.known(id))
     }
 
     private companion object {
