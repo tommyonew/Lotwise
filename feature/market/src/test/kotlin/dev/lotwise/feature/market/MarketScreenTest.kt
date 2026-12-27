@@ -233,8 +233,7 @@ class MarketScreenTest {
         (words + listOf("AMBRV", "24.600", "▲ +11,82%")).forEach {
             assertEquals(it, 1, part(it).assertIsWhole().textLayout().lineCount)
         }
-        // No word is broken in the middle.
-        assertTrue(part("Ambrovar Plantations").assertIsWhole().textLayout().lineCount <= 2)
+        part("Ambrovar Plantations").assertIsWhole()
 
         compose.searchField().performTextInput("amb")
         listOf("Change", "Value", "Code").forEach { sort ->

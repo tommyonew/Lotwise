@@ -18,12 +18,10 @@ import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertCountEquals
-import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
-import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasImeAction
 import androidx.compose.ui.test.hasText
@@ -279,14 +277,17 @@ class MarketControlsTest {
     }
 
     @Test
-    fun `everything that can be used has a label and is at least 48 dp`() {
+    fun `everything that can be used has a label and at least 48 dp to touch`() {
         compose.showMarket(market)
         compose.searchField().performTextInput("a")
         val controls = compose.onAllNodes(hasClickAction())
         // The tabs, the field with its button, the sorts, and three rows with a star each.
         controls.assertCountEquals(2 + 2 + 3 + 3 * 2)
-        controls.fetchSemanticsNodes().forEachIndexed { index, node ->
-            controls[index].assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp)
+        controls.fetchSemanticsNodes().forEach { node ->
+            // What reacts to a finger. A chip is less high than that, with free space around it.
+            val size = node.touchBoundsInRoot.size
+            val min = with(compose.density) { 48.dp.toPx() }
+            assertTrue("$size for $node", size.width >= min && size.height >= min)
             val label = node.config.getOrNull(SemanticsProperties.ContentDescription)
                 ?: node.config.getOrNull(SemanticsProperties.Text)?.map { it.text }
             assertTrue("$node", label.orEmpty().any { it.isNotBlank() })
