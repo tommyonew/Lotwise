@@ -160,10 +160,10 @@ class TicketViewModel @AssistedInject constructor(
         forgetFoundProblems(known.value)
     }
 
-    /** The refused order is stored under its id, so another try needs a new one. */
-    private fun refuse(reason: RejectReason) = resume(
+    /** The refused order is stored under its [id], so another try needs a new one. */
+    private fun refuse(reason: RejectReason, id: ClientOrderId = ticket.value.id) = resume(
         Progress.Editing(message = TicketMessage.Refused(reason)),
-        id = ClientOrderId(newId()),
+        id = idAfter(id),
     )
 
     /**
@@ -194,14 +194,20 @@ class TicketViewModel @AssistedInject constructor(
     /**
      * Finds the order when the ticket comes back after the app was killed while it was on its way.
      * Otherwise, the user could change the numbers and believe that a second tap has sent them.
+     *
+     * The ticket may have been saved before a refusal, so this goes on to the last try. It does not
+     * wait for the next value, because there may never be one.
      */
     private fun findOwnOrder(now: OrdersAndAccount) {
         // The order is stored before the exchange answers. The answer then says more.
         if (ticket.value.progress !is Progress.Editing) return
-        val own = now.orders.find { it.order.clientOrderId == ticket.value.id } ?: return
-        when (val reason = own.rejectReason) {
+        val last = generateSequence(ticket.value.id, ::idAfter)
+            .map { id -> now.orders.find { it.order.clientOrderId == id } }
+            .takeWhile { it != null }
+            .lastOrNull() ?: return
+        when (val reason = last.rejectReason) {
             null -> finish()
-            else -> refuse(reason)
+            else -> refuse(reason, last.order.clientOrderId)
         }
     }
 
@@ -311,6 +317,13 @@ private sealed interface Progress {
 }
 
 private fun newId() = UUID.randomUUID().toString()
+
+/**
+ * The id for another try after the order with this [id] was refused. It follows from the [id], so that
+ * a ticket that comes back with an old one finds the orders after it.
+ */
+private fun idAfter(id: ClientOrderId) =
+    ClientOrderId(UUID.nameUUIDFromBytes(id.value.toByteArray()).toString())
 
 /** What the ticket knows of the market and the account, which comes later than the first quote. */
 private class Known(val latest: Latest<StockDetails>, val now: OrdersAndAccount?)
