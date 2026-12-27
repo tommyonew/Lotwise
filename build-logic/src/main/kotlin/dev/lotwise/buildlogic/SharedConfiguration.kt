@@ -1,5 +1,6 @@
 package dev.lotwise.buildlogic
 
+import com.android.build.api.dsl.ApplicationExtension
 import com.android.build.api.dsl.CommonExtension
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import io.github.takahirom.roborazzi.RoborazziExtension
@@ -13,6 +14,8 @@ import org.jetbrains.kotlin.compose.compiler.gradle.ComposeCompilerGradlePluginE
 import org.jetbrains.kotlin.gradle.dsl.KotlinAndroidProjectExtension
 
 internal val BYTECODE = JavaVersion.VERSION_17
+
+private const val BUILD_LOGIC_TEST = ":build-logic:test"
 
 /** What every Android module shares. `:app` calls it too, because it is not a library. */
 fun Project.configureAndroid(android: CommonExtension) {
@@ -43,7 +46,7 @@ private fun Project.configureCompose(android: CommonExtension) {
     android.buildFeatures.compose = true
     extensions.configure<ComposeCompilerGradlePluginExtension> {
         stabilityConfigurationFiles.add(
-            rootProject.layout.projectDirectory.file("compose-stability.conf")
+            rootProject.layout.projectDirectory.file("compose-stability.conf"),
         )
     }
     dependencies {
@@ -56,6 +59,14 @@ private fun Project.configureCompose(android: CommonExtension) {
         "debugImplementation"(libs["androidx-compose-ui-tooling"])
         "testImplementation"(bom)
         "testImplementation"(libs["androidx-compose-ui-test-junit4"])
+        // Holds the empty activity of createComposeRule(). The tests of a library merge it into a
+        // manifest of their own, but those of an app run with the manifest of the app.
+        val emptyActivity = libs["androidx-compose-ui-test-manifest"]
+        if (android is ApplicationExtension) {
+            "debugImplementation"(emptyActivity)
+        } else {
+            "testImplementation"(emptyActivity)
+        }
     }
 }
 
@@ -74,10 +85,19 @@ private fun Project.configureScreenshots() {
 
 /** One test JVM at a time, with at most 1 GB, so that the build fits a computer with 8 GB. */
 internal fun Project.configureTestJvm() {
+    val hasTests = provider { !fileTree("src/test") { include("**/*.kt") }.isEmpty }
     tasks.withType<Test>().configureEach {
         maxHeapSize = "1g"
         maxParallelForks = 1
-        // Draw text and shapes for real, or screenshots stay empty.
+        // Hilt hands Gradle a jar of generated classes even in a module without tests, and Gradle
+        // then complains that it found no test in it. Once a module has a test, this check is on.
+        failOnNoDiscoveredTests.set(hasTests)
+        // Gradle runs an included build next to the main one, whatever org.gradle.parallel says. So
+        // when a build asks for the tests of both, as the gate does, those of build-logic go first.
+        if (BUILD_LOGIC_TEST in gradle.startParameter.taskNames) {
+            dependsOn(gradle.includedBuild("build-logic").task(":test"))
+        }
+        // Roborazzi captures what Android really draws, shadows included.
         systemProperty("robolectric.graphicsMode", "NATIVE")
         systemProperty("robolectric.pixelCopyRenderMode", "hardware")
     }
