@@ -154,6 +154,17 @@ class AccountTest {
     }
 
     @Test
+    fun `the removed basis of several lots is rounded once`() {
+        // 4 lots at 55: value 22,000 and fee 33, so the basis is 22,033.
+        trades.buy(lots = 4, price = 55)
+
+        // Half of the basis is 11,016.5, so 11,017 goes and 11,016 stays. Rounding each lot by
+        // itself would remove 5,508 twice. The value is 11,000 and the fee 27.5, so net 10,972.
+        trades.sell(lots = 2, price = 55)
+        assertAccount(cash = 99_988_939, lots = 2, basis = 11_016, realised = -45)
+    }
+
+    @Test
     fun `selling lot by lot leaves a basis of exactly 0`() {
         // 7 lots at 51: value 35,700 and fee 53.55, so the basis is 35,754.
         trades.buy(lots = 7, price = 51)
@@ -246,6 +257,43 @@ class AccountTest {
             sell(lots = 4, price = 1_000)
             buy(lots = 1, price = 1_000)
         }
+    }
+
+    @Test
+    fun `an order can use the cash to the last rupiah`() {
+        // Value 51,000 and fee 76.5, so it costs 51,077. Then value 56,000 and fee 140, so net
+        // 55,860. The cash is 4,783 more than at the start.
+        trades.buy(lots = 10, price = 51)
+        trades.sell(lots = 10, price = 56)
+        assertEquals(Rupiah(100_004_783), account.cash)
+
+        // Value 99,855,000 and fee 149,782.5, so it costs 100,004,783.
+        trades.open("all", Side.Buy, lots = 19_971, limit = 50)
+        assertEquals(Rupiah(100_004_783), account.heldCash)
+        assertEquals(Rupiah(0), account.availableCash)
+
+        trades.fill("all", lots = 19_971, price = 50)
+        assertAccount(cash = 0, lots = 19_971, basis = 100_004_783, realised = 4_783)
+        assertEquals(Rupiah(0), account.availableCash)
+    }
+
+    @Test
+    fun `a fill may be worse than the limit, because an amend can change the limit after it`() {
+        // 4 of 10 lots filled at 1,000 for 400,600. If the other 6 fill at 900, the order has the
+        // value 940,000 and the fee 1,410. So it holds 941,410 − 400,600.
+        val buy = order("buy", Side.Buy, OrderState.Partial, filled = 4)
+            .copy(limitPrice = Price(900))
+        val buying = Account.of(listOf(buy), listOf(fill("buy", 4)))
+        assertEquals(Rupiah(99_599_400), buying.cash)
+        assertEquals(Rupiah(540_810), buying.heldCash)
+
+        // 10 lots for 1,001,500, and 4 of them sold at 1,000: value 400,000 and fee 1,000.
+        val stock = order("stock", Side.Buy, OrderState.Filled, filled = 10)
+        val sell = order("sell", Side.Sell, OrderState.Partial, filled = 4)
+            .copy(limitPrice = Price(1_100))
+        val selling = Account.of(listOf(stock, sell), listOf(fill("stock", 10), fill("sell", 4)))
+        assertEquals(Rupiah(99_397_500), selling.cash)
+        assertEquals(Position(CODE, Lots(6), Rupiah(600_900), Lots(6)), selling.position(CODE))
     }
 
     @Test
