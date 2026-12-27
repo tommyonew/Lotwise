@@ -32,7 +32,7 @@ How to read a slice:
 
 ## M0 Foundation
 
-- [ ] **S01 [agent] Project skeleton.** After: H1. Owns: everything. Spec: §3, §8, D-03.
+- [x] **S01 [agent] Project skeleton.** After: H1. Owns: everything. Spec: §3, §8, D-03.
   - Test first: a Compose test in `:app` on Robolectric that expects the text "Lotwise" on the first screen.
   - Done when: all modules of §8 except `:benchmark` exist, the version catalog holds every entry of §3, the three convention plugins apply them, `build-logic` is one included build without subprojects so that `:build-logic:test` exists, `gradle.properties` limits Gradle to a 2 GB heap and 4 workers, test JVMs run one at a time with at most 1 GB, `:feature:portfolio` turns on release unit tests (`beforeVariants { it.hostTests[HostTestBuilder.UNIT_TEST_TYPE]?.enable = true }` for `release`, because AGP 9 creates only debug ones), Hilt creates the first screen's ViewModel, and the gate passes.
 - [ ] **S02 [agent] Module rules and CI.** After: S01. Owns: `build-logic`, `.github`. Spec: §8, D-17.
