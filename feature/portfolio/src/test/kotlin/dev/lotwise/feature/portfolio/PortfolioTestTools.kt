@@ -138,12 +138,18 @@ fun SemanticsNodeInteraction.textLayout(): TextLayoutResult {
     return layouts.single()
 }
 
-/** The text is complete, it fits into its element, and all of that is on the screen. */
+/**
+ * The text is complete and without a broken word, it fits into its element, and all of that is on
+ * the screen.
+ */
 fun SemanticsNodeInteraction.assertIsWhole(): SemanticsNodeInteraction {
     val layout = textLayout()
     val text = layout.layoutInput.text
     val lastLine = layout.lineCount - 1
     assertEquals("End of \"$text\"", text.length, layout.getLineEnd(lastLine, visibleEnd = true))
+    repeat(lastLine) {
+        assertEquals("Line $it of \"$text\" ends", ' ', text[layout.getLineEnd(it) - 1])
+    }
     // Not hasVisualOverflow: for a short text with free space beside it, that is true as well.
     val width = (0..lastLine).maxOf { layout.getLineRight(it) - layout.getLineLeft(it) }
     val height = layout.getLineBottom(lastLine)

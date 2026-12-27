@@ -7,6 +7,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher.Companion.keyIsDefined
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
@@ -15,6 +16,7 @@ import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -76,6 +78,7 @@ class PortfolioScreenTest {
             "DAGAT, Dagat Shipping, 5 lots at 1,335 rupiah, worth 667,500 rupiah, profit 0 rupiah",
             *arrayOf("DAGAT", "Dagat Shipping", "5 lots at 1.335", "Rp667.500", "Rp0"),
         )
+        compose.onNodeWithText("Positions").assert(isHeading())
         compose.onNodeWithText(NO_CONNECTION).assertDoesNotExist()
 
         // BANKA loses 100 × 700 rupiah: 35,352 − 70,000 = −34,648, and with CACAO −42,840.
@@ -109,8 +112,10 @@ class PortfolioScreenTest {
     @Test
     fun `it is loading until the account is there`() {
         market.setPrices()
-        compose.showPortfolio(orders, market)
-        compose.onNodeWithText("Loading").assertIsDisplayed()
+        compose.showPortfolio(orders, market, PaddingValues(bottom = 400.dp))
+        // Above the bar, which covers the lower half of the window.
+        val bottom = compose.onNodeWithText("Loading").assertIsDisplayed().getBoundsInRoot().bottom
+        assertTrue("$bottom", bottom <= 400.dp)
 
         orders.setTradedAccount()
 
@@ -137,13 +142,18 @@ class PortfolioScreenTest {
 
     @Test
     fun `without a position, it says how to get one, also without a price`() {
-        orders.setOrders(emptyList())
+        // Costs 100,000 + 150 and brings 99,500 − 249, so the loss is 899.
+        orders.set(
+            TestOrder(BANKA, Side.Buy, price = 1_000, lots = 1, 1_000 to 1),
+            TestOrder(BANKA, Side.Sell, price = 995, lots = 1, 995 to 1),
+        )
         market.downSince.value = Instant.fromEpochSeconds(0)
         compose.showPortfolio(orders, market)
 
-        compose.onNodeWithText("You do not own a stock yet. Open one and buy it.")
+        compose.onNodeWithText("You do not own any stocks. Open one and buy it.")
             .assertIsDisplayed()
-        assertShows("Total value, 100,000,000 rupiah", "Total value", "Rp100.000.000")
+        assertShows("Total value, 99,999,101 rupiah", "Total value", "Rp99.999.101")
+        assertShows("Realised loss, 899 rupiah", "Realised profit", "▼", "−Rp899")
         assertShows("Unrealised profit, 0 rupiah", "Unrealised profit", "Rp0")
         compose.onNodeWithText(NO_CONNECTION).assertDoesNotExist()
         compose.onAllNodesWithText("–", useUnmergedTree = true).assertCountEquals(0)
@@ -171,11 +181,11 @@ class PortfolioScreenTest {
     fun `the bars of the app cover nothing, and the list goes on behind the one at the bottom`() {
         orders.setTradedAccount()
         market.setPrices()
-        val bars = PaddingValues(start = 30.dp, top = 50.dp, end = 40.dp, bottom = 80.dp)
+        val bars = PaddingValues(start = 30.dp, top = 100.dp, end = 40.dp, bottom = 80.dp)
         compose.showPortfolio(orders, market, bars)
 
         val title = part("Total value").getBoundsInRoot()
-        assertTrue("$title", title.top >= 50.dp && title.left == 46.dp)
+        assertTrue("$title", title.top >= 100.dp && title.left == 46.dp)
         val list = compose.onNode(hasScrollToIndexAction())
         assertEquals(400.dp, list.getBoundsInRoot().bottom)
 
