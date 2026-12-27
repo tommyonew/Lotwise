@@ -38,6 +38,8 @@ gradlePlugin {
 tasks.test {
     maxHeapSize = "1g"
     maxParallelForks = 1
+    // The sample projects of the tests use the real catalog, so a change to it needs a new run.
+    inputs.file("../gradle/libs.versions.toml").withPathSensitivity(PathSensitivity.NONE)
 }
 
 /** The library behind a plugin id, so that the catalog names each plugin only once. */

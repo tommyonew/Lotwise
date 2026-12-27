@@ -14,6 +14,8 @@ class AndroidFeaturePlugin : Plugin<Project> {
         pluginManager.apply("com.google.devtools.ksp")
         pluginManager.apply("com.google.dagger.hilt.android")
 
+        forbidOtherFeaturesAndExchange()
+
         dependencies {
             // The only modules that a feature may use (SPEC.md §8).
             "implementation"(project(":core:data"))
