@@ -3,12 +3,15 @@ package dev.lotwise.feature.stock
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.roundToIntRect
 import dev.lotwise.core.data.FakeMarketRepository
 import dev.lotwise.core.data.PriceLevel
@@ -98,22 +101,25 @@ fun ComposeContentTestRule.showStock(
     onPriceClick: (Price) -> Unit = {},
     onBuy: () -> Unit = {},
     onSell: () -> Unit = {},
+    direction: LayoutDirection = LayoutDirection.Ltr,
     readTheme: @Composable () -> Unit = {},
 ) {
     val viewModel = StockViewModel(BANKA.value, repository)
     setContent {
         LotwiseTheme {
             readTheme()
-            Surface {
-                StockScreen(
-                    code = BANKA,
-                    onPriceClick = onPriceClick,
-                    onBuy = onBuy,
-                    onSell = onSell,
-                    modifier = modifier,
-                    contentPadding = contentPadding,
-                    viewModel = viewModel,
-                )
+            CompositionLocalProvider(LocalLayoutDirection provides direction) {
+                Surface {
+                    StockScreen(
+                        code = BANKA,
+                        onPriceClick = onPriceClick,
+                        onBuy = onBuy,
+                        onSell = onSell,
+                        modifier = modifier,
+                        contentPadding = contentPadding,
+                        viewModel = viewModel,
+                    )
+                }
             }
         }
     }

@@ -209,10 +209,14 @@ class StockViewModelTest {
     @Test
     fun `with a price, a lost connection changes nothing`() = runTest {
         repository.setStock(BANKA)
+        repository.setCandles(BANKA, listOf(candle(1)))
 
         viewModel().uiState.test {
             assertEquals(StockUiState.Loading, awaitItem())
-            assertEquals(Price(1_005), (awaitItem() as StockUiState.Loaded).header.change.last)
+            runCurrent()
+            val loaded = expectMostRecentItem() as StockUiState.Loaded
+            assertEquals(Price(1_005), loaded.header.change.last)
+            assertEquals(1, loaded.candles.size)
 
             repository.downSince.value = Instant.fromEpochSeconds(0)
             runCurrent()

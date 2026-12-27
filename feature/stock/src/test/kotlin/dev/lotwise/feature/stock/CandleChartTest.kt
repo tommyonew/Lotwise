@@ -20,6 +20,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.lotwise.core.data.StockCandle
@@ -205,12 +206,15 @@ class CandleChartTest {
     }
 
     @Test
-    @Config(qualifiers = "ar-rEG-ldrtl-w360dp-h2000dp-xhdpi")
     fun `on a phone that reads from right to left, the time still runs from left to right`() {
-        show(candles(0..59))
+        show(candles(0..59), LayoutDirection.Rtl)
 
+        // The rest of the screen is mirrored.
+        val name = compose.onNodeWithText("BANKA").getBoundsInRoot()
+        val place = chart.getBoundsInRoot()
+        assertEquals(place.right, name.right)
         val oldest = compose.onNodeWithText("10:32:00", useUnmergedTree = true).getBoundsInRoot()
-        assertEquals(chart.getBoundsInRoot().left, oldest.left)
+        assertEquals(place.left, oldest.left)
         chart.performTouchInput {
             down(centerOf(20))
             moveTo(centerOf(5))
@@ -218,10 +222,13 @@ class CandleChartTest {
         assertValuesOf(5)
     }
 
-    private fun show(candles: List<StockCandle>) {
+    private fun show(
+        candles: List<StockCandle>,
+        direction: LayoutDirection = LayoutDirection.Ltr,
+    ) {
         market.setStock(BANKA, bids = levels(1_000 to 1), trades = trades(1..1))
         market.setCandles(BANKA, candles)
-        compose.showStock(market)
+        compose.showStock(market, direction = direction)
     }
 
     private fun candles(numbers: IntRange) = numbers.map { candle(it) }
