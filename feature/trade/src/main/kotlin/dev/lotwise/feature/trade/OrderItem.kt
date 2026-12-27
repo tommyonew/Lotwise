@@ -66,7 +66,7 @@ internal fun OrderItem(
             if (order.state.isAtExchange) {
                 // They stay in their place while they do not work, so that no other row moves.
                 val enabled = row.cancel != CancelTry.OnItsWay
-                FlowRow(
+                Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(spacing.small, Alignment.End),
                 ) {
