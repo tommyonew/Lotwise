@@ -1,7 +1,9 @@
 package dev.lotwise.feature.market
 
+import androidx.lifecycle.SavedStateHandle
 import app.cash.turbine.test
 import dev.lotwise.core.data.FakeMarketRepository
+import dev.lotwise.core.data.MarketRepository
 import dev.lotwise.core.data.stockInfo
 import dev.lotwise.core.model.Price
 import dev.lotwise.core.model.StockCode
@@ -9,22 +11,24 @@ import dev.lotwise.core.ui.PriceChange
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
+import kotlinx.collections.immutable.ImmutableSet
 import kotlinx.collections.immutable.persistentListOf
-import kotlinx.coroutines.Dispatchers
+import kotlinx.collections.immutable.persistentSetOf
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.advanceTimeBy
-import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
-import kotlinx.coroutines.test.setMain
-import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class MarketViewModelTest {
+    @get:Rule
+    val mainDispatcher = MainDispatcherRule()
+
     // As in the real repository, the stocks do not come in the order of their codes.
     private val repository = FakeMarketRepository(
         persistentListOf(
@@ -37,16 +41,10 @@ class MarketViewModelTest {
     private val agrix = row("AGRIX", "Agrix Farms", price = 995, reference = 1_000)
     private val banka = row("BANKA", "Banka Company", price = 1_005, reference = 1_000)
 
-    @Before
-    fun setMain() = Dispatchers.setMain(StandardTestDispatcher())
-
-    @After
-    fun resetMain() = Dispatchers.resetMain()
-
     @Test
     fun `it is loading until a quote comes, and then has the stocks with a quote by code`() =
         runTest {
-            MarketViewModel(repository).uiState.test {
+            viewModel().uiState.test {
                 assertEquals(MarketUiState.Loading, awaitItem())
 
                 repository.setPrice("CACAO", 64, reference = 60)
@@ -64,7 +62,7 @@ class MarketViewModelTest {
     fun `without a price, a lost connection is shown until the first quote comes`() = runTest {
         repository.downSince.value = Instant.fromEpochSeconds(0)
 
-        MarketViewModel(repository).uiState.test {
+        viewModel().uiState.test {
             assertEquals(MarketUiState.Loading, awaitItem())
             assertEquals(MarketUiState.NoConnection, awaitItem())
 
@@ -80,7 +78,7 @@ class MarketViewModelTest {
     fun `with prices, a lost connection changes nothing`() = runTest {
         repository.setPrice("BANKA", 1_005)
 
-        MarketViewModel(repository).uiState.test {
+        viewModel().uiState.test {
             assertEquals(MarketUiState.Loading, awaitItem())
             assertEquals(loaded(banka), awaitItem())
 
@@ -96,7 +94,7 @@ class MarketViewModelTest {
         runTest {
             val watchers = repository.downSince.subscriptionCount
             repository.setPrice("BANKA", 1_005)
-            MarketViewModel(repository).uiState.test {
+            viewModel().uiState.test {
                 assertEquals(MarketUiState.Loading, awaitItem())
                 assertEquals(loaded(banka), awaitItem())
             }
@@ -108,8 +106,74 @@ class MarketViewModelTest {
             assertEquals(0, watchers.value)
         }
 
-    private fun loaded(vararg rows: MarketRow) = MarketUiState.Loaded(persistentListOf(*rows))
+    @Test
+    fun `the list waits for the watchlist, but a lost connection does not`() {
+        val stored = CompletableDeferred<ImmutableSet<StockCode>>()
+        val slow = object : MarketRepository by repository {
+            override val watchlist = flow { emit(stored.await()) }
+        }
+        repository.downSince.value = Instant.fromEpochSeconds(0)
+        marketTest(viewModel(slow)) {
+            assertEquals(MarketUiState.NoConnection, state)
 
-    private fun row(code: String, name: String, price: Int, reference: Int) =
-        MarketRow(StockCode(code), name, PriceChange(Price(price), Price(reference)))
+            repository.downSince.value = null
+            repository.setPrice("BANKA", 1_005)
+            assertEquals(MarketUiState.Loading, state)
+
+            stored.complete(persistentSetOf(StockCode("BANKA")))
+            assertEquals(loaded(banka.copy(isInWatchlist = true)), state)
+        }
+    }
+
+    @Test
+    fun `a star adds the stock to the watchlist and removes it again`() {
+        repository.setPrice("AGRIX", 995)
+        repository.setPrice("BANKA", 1_005)
+        marketTest(viewModel()) {
+            assertEquals(loaded(agrix, banka), state)
+
+            viewModel.setStar(StockCode("BANKA"), isInWatchlist = true)
+            assertEquals(loaded(agrix, banka.copy(isInWatchlist = true)), state)
+            assertEquals(setOf(StockCode("BANKA")), repository.watchlist.value)
+
+            viewModel.setStar(StockCode("BANKA"), isInWatchlist = false)
+            assertEquals(loaded(agrix, banka), state)
+            assertEquals(emptySet<StockCode>(), repository.watchlist.value)
+        }
+    }
+
+    @Test
+    fun `the last of several quick taps wins, and the star waits for the repository`() {
+        val isStored = CompletableDeferred<Unit>()
+        val slow = object : MarketRepository by repository {
+            override suspend fun addToWatchlist(code: StockCode) {
+                isStored.await()
+                repository.addToWatchlist(code)
+            }
+        }
+        repository.setPrice("BANKA", 1_005)
+        marketTest(viewModel(slow)) {
+            viewModel.setStar(StockCode("BANKA"), isInWatchlist = true)
+            assertEquals(loaded(banka), state)
+            viewModel.setStar(StockCode("BANKA"), isInWatchlist = false)
+            assertEquals(loaded(banka), state)
+
+            isStored.complete(Unit)
+            assertEquals(loaded(banka), state)
+            assertEquals(emptySet<StockCode>(), repository.watchlist.value)
+        }
+    }
+
+    private fun viewModel(repository: MarketRepository = this.repository) =
+        MarketViewModel(SavedStateHandle(), repository)
+
+    private fun loaded(vararg rows: MarketRow) =
+        MarketUiState.Loaded(view = MarketView(), rows = persistentListOf(*rows))
+
+    private fun row(code: String, name: String, price: Int, reference: Int) = MarketRow(
+        code = StockCode(code),
+        name = name,
+        change = PriceChange(Price(price), Price(reference)),
+        isInWatchlist = false,
+    )
 }

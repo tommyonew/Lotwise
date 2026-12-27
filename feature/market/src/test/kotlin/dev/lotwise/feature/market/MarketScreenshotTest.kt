@@ -1,5 +1,6 @@
 package dev.lotwise.feature.market
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.lotwise.core.data.FakeMarketRepository
 import dev.lotwise.core.data.MarketRepository
@@ -44,7 +45,19 @@ class MarketScreenshotTest {
             samples.map { stockInfo(it.code, it.name) }.toImmutableList(),
         )
         samples.forEach { market.setPrice(it.code, it.price, it.reference) }
-        capture("list", market)
+        market.setStars("DOMZI", "CRUNV", "LORMI")
+        capture("list", market) { chooseSort(MarketSort.Change) }
+    }
+
+    @Test
+    fun `an empty watchlist`() = capture("watchlist-empty", marketOf("BANKA").withPrice()) {
+        chooseTab(MarketTab.Watchlist)
+    }
+
+    @Test
+    fun `a search without a match`() = capture("no-match", marketOf("BANKA").withPrice()) {
+        chooseSort(MarketSort.Code)
+        search("banana")
     }
 
     @Test
@@ -57,8 +70,14 @@ class MarketScreenshotTest {
     @Test
     fun `no stocks`() = capture("no-stocks", marketWithoutStocks())
 
-    private fun capture(name: String, market: MarketRepository) {
-        val viewModel = MarketViewModel(market)
+    private fun FakeMarketRepository.withPrice() = apply { setPrice("BANKA", 1_005) }
+
+    private fun capture(
+        name: String,
+        market: MarketRepository,
+        choose: MarketViewModel.() -> Unit = {},
+    ) {
+        val viewModel = MarketViewModel(SavedStateHandle(), market).apply(choose)
         captureScreen(name) { MarketScreen(onStockClick = {}, viewModel = viewModel) }
     }
 }

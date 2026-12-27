@@ -10,7 +10,6 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsMatcher.Companion.expectValue
 import androidx.compose.ui.test.SemanticsMatcher.Companion.keyIsDefined
 import androidx.compose.ui.test.SemanticsMatcher.Companion.keyNotDefined
-import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertCountEquals
@@ -20,6 +19,7 @@ import androidx.compose.ui.test.assertTopPositionInRootIsEqualTo
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasProgressBarRangeInfo
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
@@ -27,6 +27,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.roundToIntRect
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -69,8 +70,9 @@ class MarketScreenTest {
         market.setPrice("BANKA", 1_005)
         compose.showMarket(market)
 
+        val isRow = hasClickAction() and hasContentDescription("Banka Company", substring = true)
         // The description of the row alone, without those of the texts in it.
-        compose.onNode(hasClickAction(), useUnmergedTree = true)
+        compose.onNode(isRow, useUnmergedTree = true)
             .assertContentDescriptionEquals(
                 "BANKA, Banka Company, 1,005 rupiah, up 0.50 percent",
             )
@@ -80,7 +82,7 @@ class MarketScreenTest {
                 },
             )
         // TalkBack reads the texts of a row after its description, except for the hidden ones.
-        val isReadAgain = hasAnyAncestor(hasClickAction()) and
+        val isReadAgain = hasAnyAncestor(isRow) and
             keyIsDefined(SemanticsProperties.Text) and
             keyNotDefined(SemanticsProperties.HideFromAccessibility)
         compose.onAllNodes(isReadAgain, useUnmergedTree = true).assertCountEquals(0)
@@ -106,6 +108,7 @@ class MarketScreenTest {
 
         compose.onNodeWithText("Loading").assertIsDisplayed()
             .assert(hasProgressBarRangeInfo(ProgressBarRangeInfo.Indeterminate))
+        compose.onAllNodes(hasClickAction()).assertCountEquals(0)
 
         market.setPrice("BANKA", 1_005)
 
@@ -137,24 +140,35 @@ class MarketScreenTest {
     }
 
     @Test
-    @Config(qualifiers = "w360dp-h400dp")
-    fun `the list scrolls behind the bars, and its ends stay clear of them`() {
+    @Config(qualifiers = "w360dp-h500dp")
+    fun `the tabs start below the top bar, and the list ends above the bottom one`() {
         val codes = ('A'..'Z').map { "STOK$it" }
         val market = marketOf(*codes.toTypedArray())
         codes.forEach { market.setPrice(it, 1_005) }
         compose.showMarket(market, PaddingValues(top = 50.dp, bottom = 80.dp))
 
-        compose.onNodeWithText("STOKA").assertTopPositionInRootIsEqualTo(50.dp)
-
+        compose.onNodeWithText("All").assertTopPositionInRootIsEqualTo(50.dp)
+        // The list goes on behind the bar at the bottom.
         val list = compose.onNode(hasScrollToIndexAction())
-        list.performScrollToIndex(1)
-        // Right above the second row, which is now at the top of the free space.
-        compose.onNodeWithText("STOKA").assertIsDisplayed()
+        assertEquals(500.dp, list.getBoundsInRoot().bottom)
 
         list.performScrollToIndex(codes.lastIndex)
         val bottom = compose.onNodeWithText("STOKZ").getBoundsInRoot().bottom
-        assertTrue("$bottom", bottom in 310.dp..320.dp)
+        assertTrue("$bottom", bottom in 410.dp..420.dp)
+        compose.onNodeWithText("All").assertTopPositionInRootIsEqualTo(50.dp)
     }
+
+    @Test
+    @Config(qualifiers = "w640dp-h360dp")
+    fun `a low window has room for two rows`() = assertTwoRowsAreVisible()
+
+    @Test
+    @Config(qualifiers = "w640dp-h360dp", fontScale = 2f)
+    fun `a low window has room for two rows at 200 percent text`() = assertTwoRowsAreVisible()
+
+    @Test
+    @Config(qualifiers = "w320dp-h640dp", fontScale = 2f)
+    fun `a small phone has room for two rows at 200 percent text`() = assertTwoRowsAreVisible()
 
     @Test
     @Config(qualifiers = "w360dp-h400dp")
@@ -195,6 +209,53 @@ class MarketScreenTest {
         assertEquals("$rightEdges", 1, rightEdges.toSet().size)
     }
 
+    @Test
+    @Config(qualifiers = "w360dp-h800dp", fontScale = 2f)
+    fun `at 200 percent text nothing is cut off`() = assertNothingIsCutOff()
+
+    @Test
+    @Config(qualifiers = "w320dp-h800dp", fontScale = 2f)
+    fun `at 200 percent text nothing is cut off on a small phone`() = assertNothingIsCutOff()
+
+    @Test
+    @Config(qualifiers = "w640dp-h360dp", fontScale = 2f)
+    fun `at 200 percent text nothing is cut off in a low window`() = assertNothingIsCutOff()
+
+    /** Everything above the list, and the first row with the longest price and change. */
+    private fun assertNothingIsCutOff() {
+        val market = FakeMarketRepository(
+            persistentListOf(stockInfo("AMBRV", "Ambrovar Plantations")),
+        )
+        market.setPrice("AMBRV", 24_600, reference = 22_000)
+        compose.showMarket(market)
+
+        val words = listOf("All", "Watchlist", "Search", "Code or name", "Code", "Change", "Value")
+        (words + listOf("AMBRV", "24.600", "▲ +11,82%")).forEach {
+            assertEquals(it, 1, part(it).assertIsWhole().textLayout().lineCount)
+        }
+        // No word is broken in the middle.
+        assertTrue(part("Ambrovar Plantations").assertIsWhole().textLayout().lineCount <= 2)
+
+        compose.searchField().performTextInput("amb")
+        listOf("Change", "Value", "Code").forEach { sort ->
+            compose.onNodeWithText(sort).performClick()
+            words.minus("Code or name").forEach {
+                assertEquals(it, 1, part(it).assertIsWhole().textLayout().lineCount)
+            }
+        }
+    }
+
+    private fun assertTwoRowsAreVisible() {
+        val market = marketOf("AGRIX", "BANKA", "CACAO")
+        listOf("AGRIX", "BANKA", "CACAO").forEach { market.setPrice(it, 24_600, 22_000) }
+        compose.showMarket(market)
+
+        listOf("AGRIX", "BANKA").forEach {
+            val row = compose.onNodeWithText(it).fetchSemanticsNode()
+            assertEquals(it, row.size, row.boundsInRoot.roundToIntRect().size)
+        }
+    }
+
     /** The window is 400 dp high, and a bar covers the lower half of it. */
     private fun assertInTheMiddleOfTheFreeSpace(market: MarketRepository, text: String) {
         compose.showMarket(market, PaddingValues(bottom = 200.dp))
@@ -206,25 +267,4 @@ class MarketScreenTest {
 
     /** One text of a row, which is a single element for TalkBack. */
     private fun part(text: String) = compose.onNodeWithText(text, useUnmergedTree = true)
-
-    /** The text is complete, it fits into its element, and all of that is on the screen. */
-    private fun SemanticsNodeInteraction.assertIsWhole(): SemanticsNodeInteraction {
-        val layout = textLayout()
-        val text = layout.layoutInput.text
-        val lastLine = layout.lineCount - 1
-        assertEquals(
-            "End of \"$text\"",
-            text.length,
-            layout.getLineEnd(lastLine, visibleEnd = true),
-        )
-        // Not hasVisualOverflow: for a short text with free space beside it, that is true as well.
-        val width = (0..lastLine).maxOf { layout.getLineRight(it) - layout.getLineLeft(it) }
-        val height = layout.getLineBottom(lastLine)
-        // One pixel more, because the size of an element is rounded to whole pixels.
-        assertTrue("\"$text\" is too wide", width <= layout.size.width + 1)
-        assertTrue("\"$text\" is too high", height <= layout.size.height + 1)
-        val node = fetchSemanticsNode()
-        assertEquals("On screen: \"$text\"", node.size, node.boundsInRoot.roundToIntRect().size)
-        return this
-    }
 }
