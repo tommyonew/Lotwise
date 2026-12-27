@@ -7,9 +7,12 @@ import androidx.room3.Query
 import androidx.room3.Update
 import androidx.room3.withReadTransaction
 import dev.lotwise.core.model.Account
+import dev.lotwise.core.model.ClientOrderId
 import dev.lotwise.core.model.Fill
 import dev.lotwise.core.model.Lots
 import dev.lotwise.core.model.Order
+import dev.lotwise.core.model.OrderState
+import dev.lotwise.core.model.Price
 import dev.lotwise.core.model.Rupiah
 import dev.lotwise.core.model.times
 import kotlinx.coroutines.flow.Flow
@@ -52,6 +55,18 @@ internal abstract class OrderDao(private val database: LotwiseDatabase) {
     /** Throws for an id that is there already. */
     @Insert
     abstract suspend fun insert(order: OrderRow)
+
+    /** The order without its fills, or null when there is none with this [id]. */
+    @Query("SELECT * FROM orders WHERE clientOrderId = :id")
+    abstract suspend fun find(id: ClientOrderId): OrderRow?
+
+    /** Changes only the state. The [reason] must be there for a rejected order, and only then. */
+    @Query("UPDATE orders SET state = :state, reason = :reason WHERE clientOrderId = :id")
+    abstract suspend fun setState(id: ClientOrderId, state: OrderState, reason: RejectReason?)
+
+    /** Changes only these two, which are what an amend can change. */
+    @Query("UPDATE orders SET limitPrice = :price, lots = :lots WHERE clientOrderId = :id")
+    abstract suspend fun setPriceAndLots(id: ClientOrderId, price: Price, lots: Lots)
 
     /** Replaces the row with the same id. Changes nothing when there is none. */
     @Update

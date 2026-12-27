@@ -76,11 +76,12 @@ internal class SimExchange(
 
     suspend fun amend(
         id: ClientOrderId,
+        knownFilledLots: Lots,
         price: Price,
         lots: Lots,
         onTurn: () -> Unit = {},
     ): SubmitResult = change(onTurn) { orders, report ->
-        orders.amend(id, price, lots, clock.now(), report)
+        orders.amend(id, knownFilledLots, price, lots, clock.now(), report)
     }
 
     suspend fun cancel(id: ClientOrderId, onTurn: () -> Unit = {}): SubmitResult =

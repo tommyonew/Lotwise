@@ -89,7 +89,7 @@ How to read a slice:
 - [x] **S16 [agent] Market data.** After: S14, S15. Owns: `:core:data`. Spec: §6 `MarketRepository`.
   - Test first: 50 quote changes inside 100 ms arrive as one update with the newest values, and quotes turn stale with a time when the link drops.
   - Done when: they pass, the watchlist survives a restart, last prices are saved at session end and by a function that `:app` can call, and a new exchange starts from the saved prices with the next session id of §5.4.
-- [ ] **S17 [agent] [money] Placing orders.** After: S08, S16. Owns: `:core:data`. Spec: §6 `OrderRepository`.
+- [x] **S17 [agent] [money] Placing orders.** After: S08, S16. Owns: `:core:data`. Spec: §6 `OrderRepository`.
   - Test first: two orders at the same moment that each need 60% of the cash: exactly one is accepted. The same `ClientOrderId` placed twice gives one order. Fill events update the account.
   - Done when: they pass on the real database and the real simulated exchange, for place, amend and cancel.
 - [ ] **S18 [agent] [money] Recovering unknown orders.** After: S17. Owns: `:core:data`. Spec: §6 `OrderRepository`.

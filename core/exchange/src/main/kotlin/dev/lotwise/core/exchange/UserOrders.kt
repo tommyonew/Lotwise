@@ -68,15 +68,22 @@ internal class UserOrders(private val stocks: Map<StockCode, TradedStock>) {
         return Accepted
     }
 
-    /** Gives an open order this [price] and these total [lots], and fills it as far as possible. */
+    /**
+     * Gives an open order this [price] and these total [lots], and fills it as far as possible. Only
+     * when [knownFilledLots] are filled, neither fewer nor more.
+     */
     fun amend(
         id: ClientOrderId,
+        knownFilledLots: Lots,
         price: Price,
         lots: Lots,
         now: Instant,
         report: (MarketUpdate) -> Unit,
     ): SubmitResult {
         val order = open[id] ?: return Refused(notOpen(id))
+        // First, because the app has checked everything else with the fills that it knows.
+        if (knownFilledLots != order.filledLots) return Refused(RefusalReason.FilledLotsDiffer)
+
         val reason = problemOf(order.code, price, lots)
             ?: RefusalReason.LotsAlreadyFilled.takeIf { lots <= order.filledLots }
         if (reason != null) return Refused(reason)

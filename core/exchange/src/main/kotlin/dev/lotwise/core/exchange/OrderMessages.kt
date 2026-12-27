@@ -44,6 +44,9 @@ enum class RefusalReason {
     /** Only for an amend: at least as many lots are already filled at the exchange. */
     LotsAlreadyFilled,
 
+    /** Only for an amend: the app does not know the lots that are filled at the exchange. */
+    FilledLotsDiffer,
+
     /** Only for an amend or a cancel: the exchange never received the order. */
     UnknownOrder,
 

@@ -77,4 +77,21 @@ internal object DataModule {
         @ProcessScope scope: CoroutineScope,
     ): MarketRepository =
         DefaultMarketRepository(connection, exchange, database.market, clock, scope)
+
+    @Provides
+    @Singleton
+    fun orderRepository(
+        connection: ExchangeConnection,
+        exchange: ExchangeClient,
+        database: LotwiseDatabase,
+        clock: Clock,
+        @ProcessScope scope: CoroutineScope,
+    ): OrderRepository = DefaultOrderRepository(
+        connection,
+        exchange,
+        database,
+        clock,
+        scope,
+        computation = Dispatchers.Default,
+    )
 }

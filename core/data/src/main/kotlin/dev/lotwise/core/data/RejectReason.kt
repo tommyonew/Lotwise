@@ -1,6 +1,6 @@
 package dev.lotwise.core.data
 
-/** Why an order is rejected. */
+/** Why an order is rejected, or why the exchange refused an amend. */
 enum class RejectReason {
     /** The exchange has no stock with this code. */
     UnknownStock,
