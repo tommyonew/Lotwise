@@ -57,8 +57,8 @@ internal class ExchangeConnection(
     private val random: Random,
     private val codes: Set<StockCode>,
 ) {
-    // With the last step, a late collector gets the state after it. So nothing is missing or doubled
-    // between that state and the next step.
+    // A late collector starts with the last step, which carries the state after it. So nothing is
+    // missing or doubled between that state and the next step.
     private val steps = flow { connectAgainAndAgain() }.shareIn(
         scope,
         SharingStarted.WhileSubscribed(stopTimeout = 5.seconds, replayExpiration = Duration.ZERO),
@@ -69,8 +69,8 @@ internal class ExchangeConnection(
      * Starts with a snapshot of now, and with [Down] after it while the link is down. What is not
      * known yet comes later. Then every update follows.
      *
-     * There is no limit for the updates that wait for a slow collector. So it misses nothing and
-     * holds up nobody, but they take memory.
+     * There is no limit for the updates that wait for a slow collector. So it misses nothing, and it
+     * holds up the others only when it blocks its thread. The price is memory.
      */
     val updates: Flow<ConnectionUpdate> = flow {
         var isFirst = true
@@ -138,11 +138,11 @@ internal class ExchangeConnection(
 private fun Snapshot.after(event: MarketEvent): Snapshot = when (event) {
     is Snapshot -> event
 
-    is QuoteChanged -> with(event, event.code) { it.copy(quote = event.quote) }
+    is QuoteChanged -> withStock(event, event.code) { it.copy(quote = event.quote) }
 
-    is BookChanged -> with(event, event.code) { it.copy(book = event.book) }
+    is BookChanged -> withStock(event, event.code) { it.copy(book = event.book) }
 
-    is Traded -> with(event, event.code) {
+    is Traded -> withStock(event, event.code) {
         it.copy(trades = (it.trades + event.trade).takeLast(TRADES))
     }
 
@@ -151,7 +151,8 @@ private fun Snapshot.after(event: MarketEvent): Snapshot = when (event) {
     is OrderChanged -> copy(seq = event.seq)
 }
 
-private inline fun Snapshot.with(
+/** This snapshot after an [event] that is a [change] of one stock. */
+private inline fun Snapshot.withStock(
     event: MarketEvent,
     code: StockCode,
     change: (StockSnapshot) -> StockSnapshot,
