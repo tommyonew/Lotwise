@@ -310,6 +310,18 @@ class TicketPlacingTest {
         assertEquals(2, ids().toSet().size)
     }
 
+    @Test
+    fun `no two tries after a refusal have the same id, not even in different tickets`() {
+        orders.onPlace = { OrderAnswer.Refused(RejectReason.OutsideLimits) }
+        repeat(2) {
+            savedState = SavedStateHandle()
+            ticketTest(ticket()) { repeat(4) { place() } }
+        }
+
+        assertEquals(8, ids().size)
+        assertEquals(8, ids().toSet().size)
+    }
+
     // After the process was killed
 
     @Test
@@ -475,6 +487,67 @@ class TicketPlacingTest {
         assertNotEquals(id, ids().last())
     }
 
+    // Only the id of the first order was saved, so the ticket has to find the second one from there.
+    @Test
+    fun `an order that was sent after a refusal finishes the ticket`() {
+        listOf(
+            OrderState.Sending,
+            OrderState.Open,
+            OrderState.Filled,
+            OrderState.Cancelled,
+        ).forEach { stored ->
+            val (first, second) = refuseSendAndKill()
+            orders.set(rejected(first), own(second, stored))
+            val sent = ids().size
+
+            ticketTest(restoredTicket()) {
+                assertTrue("$stored", state.isFinished)
+                assertNull("$stored", form.message)
+                viewModel.typeLots("9")
+                place()
+            }
+            assertEquals("$stored", sent, ids().size)
+        }
+    }
+
+    @Test
+    fun `after two refusals, the ticket shows the last one and sends a third order`() {
+        val (first, second) = refuseSendAndKill()
+        val last = RejectReason.NeverReceived
+        orders.set(rejected(first, RejectReason.OutsideLimits), rejected(second, last))
+        val saved = savedState
+
+        ticketTest(restoredTicket()) {
+            assertFalse(state.isFinished)
+            assertEquals(TicketMessage.Refused(last), form.message)
+            assertTrue(form.canPlace)
+            place()
+        }
+        val third = ids().last()
+        assertEquals(3, setOf(first, second, third).size)
+
+        orders.set(rejected(first), rejected(second, last), own(third, OrderState.Open))
+        savedState = saved
+        ticketTest(restoredTicket()) { assertTrue(state.isFinished) }
+    }
+
+    @Test
+    fun `the try after a refusal has the same id after every restart`() {
+        val (first, second) = refuseSendAndKill()
+        orders.set(rejected(first))
+        val saved = savedState
+
+        repeat(2) {
+            savedState = saved
+            ticketTest(restoredTicket()) {
+                assertFalse(state.isFinished)
+                assertEquals(TicketMessage.Refused(RejectReason.OutsideLimits), form.message)
+                place()
+            }
+        }
+        assertEquals(listOf(first, second, second, second), ids())
+    }
+
     @Test
     fun `the orders of others do not finish the ticket`() {
         orders.set(TestOrder(Buy, 1_000, 1, state = OrderState.Sending))
@@ -563,6 +636,36 @@ class TicketPlacingTest {
             assertFalse(state.isFinished)
         }
     }
+
+    /**
+     * The exchange refuses the order, the user taps again, and the process ends before an answer
+     * comes. Only what was saved when the ticket opened is left. Returns the ids of both orders.
+     */
+    private fun refuseSendAndKill(): List<String> {
+        savedState = SavedStateHandle()
+        val ticket = ticket()
+        val saved = savedState.restored()
+        ticketTest(ticket) {
+            orders.onPlace = { OrderAnswer.Refused(RejectReason.OutsideLimits) }
+            place()
+            orders.onPlace = { answer.await() }
+            place()
+        }
+        savedState = saved
+        return ids().takeLast(2)
+    }
+
+    private fun own(id: String, state: OrderState) = TestOrder(
+        side = Buy,
+        price = 1_000,
+        lots = 1,
+        fills = if (state == OrderState.Filled) listOf(1_000 to 1) else emptyList(),
+        state = state,
+        id = id,
+    )
+
+    private fun rejected(id: String, reason: RejectReason = RejectReason.OutsideLimits) =
+        TestOrder(Buy, 1_000, 1, state = OrderState.Rejected, id = id, reason = reason)
 
     private fun ids() = orders.placed.map { it.id.value }
 

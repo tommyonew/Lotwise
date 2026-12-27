@@ -551,6 +551,30 @@ class TicketScreenTest {
         assertEquals(1, calls)
     }
 
+    // The ticket was saved before the refusal.
+    @Test
+    fun `an order that was sent after a refusal calls back once after a restart`() {
+        val savedState = SavedStateHandle()
+        val ticket = ticket(savedState = savedState)
+        val saved = savedState.restored()
+        val reason = RejectReason.OutsideLimits
+        orders.onPlace = { OrderAnswer.Refused(reason) }
+        ticket.place()
+        orders.onPlace = { answer.await() }
+        ticket.place()
+        val (first, second) = orders.placed.map { it.id.value }
+        orders.set(
+            TestOrder(Buy, 1_000, 1, state = OrderState.Rejected, id = first, reason = reason),
+            TestOrder(Buy, 1_000, 1, state = OrderState.Sending, id = second),
+        )
+
+        var calls = 0
+        compose.showTicket(ticket(savedState = saved), onPlaced = { calls++ })
+        compose.onNodeWithText("Buy 1 lot").assertIsNotEnabled()
+        compose.onNodeWithText("The exchange refused", substring = true).assertDoesNotExist()
+        assertEquals(1, calls)
+    }
+
     @Test
     fun `a refused order says why, and the ticket stays`() {
         var calls = 0
