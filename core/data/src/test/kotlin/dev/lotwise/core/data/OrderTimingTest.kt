@@ -37,6 +37,7 @@ import kotlin.time.Duration.Companion.hours
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.SupervisorJob
@@ -226,6 +227,26 @@ class OrderTimingTest {
     }
 
     @Test
+    fun `an event is stored at once, so nobody reads an order that does not fit its fills`() =
+        runTest(dispatcher) {
+            // On real threads, because in virtual time nobody can come between two writes.
+            val database = openDatabase()
+            val repository = start(database, threads = Dispatchers.Default)
+            val ids = List(100) { orderId("$it") }
+            for (id in ids) assertEquals(Accepted, repository.place(id, buy(1_000, 1)))
+            for (id in ids) {
+                exchange.tell(remote(id, OrderState.Filled, 1_000, 1, fill(1, 1_000, 1)))
+            }
+
+            // An order that is still open but has all of its fills makes toOrders throw.
+            var stored = database.orders.read()
+            while (stored.toOrders().any { it.state == OrderState.Open }) {
+                stored = database.orders.read()
+            }
+            database.close()
+        }
+
+    @Test
     fun `a refused order is stored with its reason, and a refused amend changes nothing`() =
         runTest(dispatcher) {
             val repository = start()
@@ -367,7 +388,7 @@ class OrderTimingTest {
     fun `the account is not computed where it is collected, which can be the main thread`() =
         runTest(dispatcher) {
             val computation = HeldDispatcher()
-            val seen = record(start(computation).ordersAndAccount)
+            val seen = record(start(computation = computation).ordersAndAccount)
             assertEquals(0, seen.updates.size)
 
             computation.release()
@@ -376,17 +397,22 @@ class OrderTimingTest {
         }
 
     /** The app is visible, and the exchange has told the reference of [CODE], which is 1,000. */
-    private fun TestScope.start(computation: CoroutineDispatcher = dispatcher): OrderRepository {
+    private suspend fun TestScope.start(
+        database: LotwiseDatabase = this@OrderTimingTest.database,
+        threads: CoroutineContext = dispatcher,
+        computation: CoroutineDispatcher = dispatcher,
+    ): OrderRepository {
         // As in the app, a request that throws does not end the others.
-        val scope = backgroundScope + SupervisorJob(backgroundScope.coroutineContext.job)
+        val scope = backgroundScope + SupervisorJob(backgroundScope.coroutineContext.job) + threads
         val connection = ExchangeConnection(exchange, scope, clock, Random(1), setOf(CODE))
         val repository =
             DefaultOrderRepository(connection, exchange, database, clock, scope, computation)
         backgroundScope.launch { repository.applyOrderEvents() }
+        runCurrent()
         val quote = Price(1_000).let { Quote(it, it, it, it, it, Rupiah(0)) }
         val stock = StockSnapshot(quote, OrderBook(emptyList(), emptyList()), emptyList())
-        exchange.events.trySend(Snapshot(1, sessionId = 7, mapOf(CODE to stock)))
-        runCurrent()
+        exchange.events.send(Snapshot(1, sessionId = 7, mapOf(CODE to stock)))
+        connection.updates.first()
         return repository
     }
 
