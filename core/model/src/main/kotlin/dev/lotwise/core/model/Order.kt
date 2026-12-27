@@ -47,6 +47,19 @@ data class Order(
 
     val remainingLots: Lots get() = lots - filledLots
 
+    /** The cash that this order holds for its remaining lots. A sell and a final order hold none. */
+    val heldCash: Rupiah
+        get() = when {
+            side == Side.Buy && state.holdsCashOrLots ->
+                heldCash(filledValue, limitPrice, remainingLots)
+
+            else -> Rupiah(0)
+        }
+
+    /** The lots that this order holds. A buy and a final order hold none. */
+    val heldLots: Lots
+        get() = if (side == Side.Sell && state.holdsCashOrLots) remainingLots else Lots(0)
+
     /**
      * This order after [event]. Throws when the diagram in SPEC.md §4.6 has no such change, and for
      * a fill of more than the remaining lots.

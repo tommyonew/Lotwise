@@ -53,7 +53,7 @@ How to read a slice:
 - [x] **S06 [agent] Order states.** After: S03. Owns: `:core:model`. Spec: §4.6.
   - Test first: a table of every state with every event, saying the next state or "throws".
   - Done when: the whole table passes, and lots already filled survive a cancel and an expiry.
-- [ ] **S07 [agent] [money] Account.** After: S05, S06. Owns: `:core:model`. Spec: §4.4.
+- [x] **S07 [agent] [money] Account.** After: S05, S06. Owns: `:core:model`. Spec: §4.4.
   - Test first: buy, buy at another price, sell half, sell all, with hand-computed numbers. Properties P1 and P2 over random valid histories.
   - Done when: P1 and P2 hold for 1,000 random histories and a fully sold position has a basis of exactly 0.
 - [ ] **S08 [agent] [money] Order checks and amend.** After: S04, S07. Owns: `:core:model`. Spec: §4.5.
