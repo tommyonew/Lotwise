@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- All names start with "portfolio_". The app merges the texts of all modules, and two texts with
+     the same name would become one. -->
+<resources>
+    <string name="portfolio_total_value">Total value</string>
+</resources>
