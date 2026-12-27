@@ -48,6 +48,9 @@ internal class Market(
     /** The running session of a stock. */
     fun quote(code: StockCode): Quote = listings.getValue(code).quote
 
+    /** The order book of a stock, without the lots that the user's orders have taken. */
+    fun book(code: StockCode): OrderBook = TODO()
+
     /** The candles of the session before and of the running one, up to the unfinished candle. */
     fun candles(code: StockCode): List<Candle> = listings.getValue(code).candles
 
@@ -119,10 +122,16 @@ internal class Market(
     }
 }
 
-/** Something that a step of the [Market] changed. */
+/** Something that changed in the [Market]. */
 internal sealed interface MarketUpdate {
     /** One stock did its part of a step. The [quote] is the one after it. */
     data class Stepped(val code: StockCode, val step: MarketStep, val quote: Quote) : MarketUpdate
+
+    /** An order of the user is new or has changed. */
+    data class OrderChanged(val order: RemoteOrder) : MarketUpdate
+
+    /** A stock has another book, without a step of the market. */
+    data class BookChanged(val code: StockCode, val book: OrderBook) : MarketUpdate
 
     /** The session before is over, and this one runs. */
     data class SessionStarted(val sessionId: Long) : MarketUpdate

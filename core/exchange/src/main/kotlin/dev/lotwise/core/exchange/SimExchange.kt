@@ -1,5 +1,7 @@
 package dev.lotwise.core.exchange
 
+import dev.lotwise.core.model.ClientOrderId
+import dev.lotwise.core.model.Lots
 import dev.lotwise.core.model.Price
 import dev.lotwise.core.model.StockCode
 import kotlin.time.Clock
@@ -54,6 +56,14 @@ internal class SimExchange(
         val market = startedMarket.await()
         return mutex.withLock { block(market) }
     }
+
+    suspend fun submit(request: OrderRequest): SubmitResult = TODO()
+
+    suspend fun amend(id: ClientOrderId, price: Price, lots: Lots): SubmitResult = TODO()
+
+    suspend fun cancel(id: ClientOrderId): SubmitResult = TODO()
+
+    suspend fun orderState(id: ClientOrderId): RemoteOrder? = TODO()
 
     /** The session before the live one. It has the times that end now. */
     private suspend fun marketAfterStartUp(): Market {
