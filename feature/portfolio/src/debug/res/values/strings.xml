@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The texts of the menu that only the debug variant has. -->
+<resources>
+    <string name="portfolio_connection">Connection</string>
+    <string name="portfolio_drop_for_10_seconds">Drop for 10 seconds</string>
+    <string name="portfolio_drop_for_1_minute">Drop for 1 minute</string>
+    <string name="portfolio_lose_next_reply">Lose the next reply</string>
+</resources>

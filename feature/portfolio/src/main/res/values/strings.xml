@@ -3,4 +3,33 @@
      the same name would become one. -->
 <resources>
     <string name="portfolio_total_value">Total value</string>
+    <string name="portfolio_available_cash">Available cash</string>
+    <string name="portfolio_held_cash">Held cash</string>
+    <string name="portfolio_realised_profit">Realised profit</string>
+    <string name="portfolio_unrealised_profit">Unrealised profit</string>
+    <!-- Instead of an amount that nobody knows yet, on the screen and for TalkBack. -->
+    <string name="portfolio_unknown">–</string>
+    <string name="portfolio_spoken_unknown">not known yet</string>
+    <!-- For TalkBack: a label and its amount, as in "Held cash, 901,350 rupiah". -->
+    <string name="portfolio_spoken_figure">%1$s, %2$s</string>
+    <!-- For TalkBack: the label of a profit below 0. The amount then has no minus. -->
+    <string name="portfolio_realised_loss">Realised loss</string>
+    <string name="portfolio_unrealised_loss">Unrealised loss</string>
+
+    <string name="portfolio_no_connection">No connection to the exchange. The values appear when it is back.</string>
+
+    <string name="portfolio_positions">Positions</string>
+    <string name="portfolio_no_positions">You do not own a stock yet. Open one and buy it.</string>
+    <!-- Lots and last price, as in "10 lots at 1.005". Not a plural resource: Android picks its form
+         by the rules of the phone's language, and Indonesian would give "1 lots". -->
+    <string name="portfolio_lot_at_price">1 lot at %1$s</string>
+    <string name="portfolio_lots_at_price">%1$s lots at %2$s</string>
+    <!-- For TalkBack: code, name, lots, last price, value and profit of a position, as in
+         "BANKA, Banka Company, 10 lots at 1,005 rupiah, worth 1,005,000 rupiah, profit 3,493 rupiah". -->
+    <string name="portfolio_spoken_position">%1$s, %2$s, %3$s at %4$s, worth %5$s, %6$s</string>
+    <string name="portfolio_spoken_position_without_price">%1$s, %2$s, %3$s, price and value not known yet</string>
+    <string name="portfolio_spoken_profit">profit %1$s</string>
+    <string name="portfolio_spoken_loss">loss %1$s</string>
+    <!-- TalkBack says "Double tap to" in front of it. -->
+    <string name="portfolio_open_stock">open the stock</string>
 </resources>
