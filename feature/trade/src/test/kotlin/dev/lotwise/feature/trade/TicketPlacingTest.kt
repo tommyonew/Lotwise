@@ -107,7 +107,75 @@ class TicketPlacingTest {
         }
     }
 
+    /** Its cash or lots are held as soon as it is stored, which is before the answer comes. */
+    @Test
+    fun `the own order changes nothing in the ticket, for a buy and for a sell`() {
+        // They cost 99,800,000 and a fee of 149,700, so the cash is not enough for another one.
+        assertOwnOrderChangesNothing(Buy, lots = 998)
+        // The whole position.
+        val bought = TestOrder(Buy, 1_000, 10, fills = listOf(1_000 to 10))
+        assertOwnOrderChangesNothing(Sell, lots = 10, bought)
+    }
+
+    private fun assertOwnOrderChangesNothing(side: Side, lots: Int, vararg before: TestOrder) =
+        listOf(OrderAnswer.Accepted, OrderAnswer.Unknown).forEach { result ->
+            val answer = CompletableDeferred<OrderAnswer.ToPlace>()
+            savedState = SavedStateHandle()
+            market.setPrice(1_000)
+            orders.set(*before)
+            orders.onPlace = {
+                val id = ids().last()
+                orders.set(
+                    *before,
+                    TestOrder(side, 1_000, lots, state = OrderState.Sending, id = id),
+                )
+                answer.await()
+            }
+            ticketTest(ticket(side)) {
+                viewModel.typeLots("$lots")
+                assertTrue(form.canPlace)
+                val sent = form.copy(canEdit = false)
+                place()
+                assertEquals(sent, form)
+                // In another session, the price would be too low.
+                market.setPrice(2_000, reference = 2_000)
+                assertEquals(sent, form)
+
+                answer.complete(result)
+                assertEquals(TicketUiState(sent, isFinished = true), state)
+            }
+        }
+
     // The answers
+
+    @Test
+    fun `when the order was not placed, the ticket goes by the account of now`() = listOf(
+        OrderAnswer.Refused(RejectReason.OutsideLimits),
+        OrderAnswer.NoConnection,
+        OrderAnswer.Problems(
+            persistentListOf(OrderProblem.NotEnoughCash(Rupiah(1), heldByOthers = Rupiah(0))),
+        ),
+    ).forEach { result ->
+        savedState = SavedStateHandle()
+        orders.setOrders(emptyList())
+        orders.onPlace = {
+            orders.set(TestOrder(Buy, 1_000, 998))
+            result
+        }
+        ticketTest(ticket()) {
+            place()
+            // 50,300 are left, and 1 lot costs 100,150.
+            assertEquals(Funds.Cash(Rupiah(50_300), Rupiah(99_949_700)), form.funds)
+            assertEquals(
+                listOf(OrderProblem.NotEnoughCash(Rupiah(49_850), Rupiah(99_949_700))),
+                form.lots.problems,
+            )
+
+            orders.setOrders(emptyList())
+            assertEquals(Funds.Cash(Rupiah(100_000_000), Rupiah(0)), form.funds)
+            assertTrue("$result", form.canPlace)
+        }
+    }
 
     @Test
     fun `an unknown result finishes the ticket like an accepted order`() = ticketTest(ticket()) {
@@ -157,6 +225,36 @@ class TicketPlacingTest {
                 form.lots.problems,
             )
         }
+
+    /** The ticket can find it before the answer comes, or after that. */
+    @Test
+    fun `an answered problem that the ticket finds itself is gone when that one is`() {
+        val old = OrderProblem.NotEnoughCash(Rupiah(1), heldByOthers = Rupiah(0))
+        val other = TestOrder(Buy, 1_000, 998)
+
+        orders.onPlace = { OrderAnswer.Problems(persistentListOf(old)) }
+        ticketTest(ticket()) {
+            place()
+            assertEquals(listOf(old), form.lots.problems)
+            orders.set(other)
+            assertNotEquals(listOf(old), form.lots.problems)
+
+            orders.setOrders(emptyList())
+            assertTrue(form.canPlace)
+        }
+
+        orders.onPlace = { answer.await() }
+        ticketTest(ticket()) {
+            place()
+            orders.set(other)
+            assertFalse(state.isFinished)
+            answer.complete(OrderAnswer.Problems(persistentListOf(old)))
+            assertNotEquals(listOf(old), form.lots.problems)
+
+            orders.setOrders(emptyList())
+            assertTrue(form.canPlace)
+        }
+    }
 
     @Test
     fun `a refused order says why until the ticket changes`() = RejectReason.entries.forEach {
@@ -280,6 +378,27 @@ class TicketPlacingTest {
         assertNotEquals(first, fourth)
     }
 
+    /** The system can save it long before the tap, and then kill the app right after the tap. */
+    @Test
+    fun `the id is saved when the ticket opens`() {
+        orders.onPlace = { answer.await() }
+        val ticket = ticket()
+        val saved = savedState.restored()
+        ticketTest(ticket) { place() }
+        val id = ids().single()
+
+        savedState = saved.restored()
+        ticketTest(restoredTicket()) {
+            assertFalse(state.isFinished)
+            place()
+        }
+        assertEquals(listOf(id, id), ids())
+
+        orders.set(TestOrder(Buy, 1_000, 1, state = OrderState.Sending, id = id))
+        savedState = saved.restored()
+        ticketTest(restoredTicket()) { assertTrue(state.isFinished) }
+    }
+
     @Test
     fun `an order that was sent before the process was killed finishes the ticket`() {
         listOf(OrderState.Sending, OrderState.Open, OrderState.Cancelled).forEach { stored ->
@@ -292,6 +411,23 @@ class TicketPlacingTest {
                 place()
             }
             assertEquals("$stored", 1, ids().count { it == ids().last() })
+        }
+    }
+
+    @Test
+    fun `an order from before is no problem of its own ticket`() {
+        savedState = SavedStateHandle()
+        orders.onPlace = { answer.await() }
+        ticketTest(ticket()) {
+            viewModel.typeLots("998")
+            place()
+        }
+
+        orders.set(TestOrder(Buy, 1_000, 998, state = OrderState.Open, id = ids().last()))
+        ticketTest(restoredTicket()) {
+            assertTrue(state.isFinished)
+            assertEquals("998", form.lots.digits)
+            assertEquals(emptyList<OrderProblem>(), form.price.problems + form.lots.problems)
         }
     }
 
@@ -357,6 +493,30 @@ class TicketPlacingTest {
             answer.complete(OrderAnswer.Refused(RejectReason.OutsideLimits))
             assertFalse(state.isFinished)
             assertEquals(TicketMessage.Refused(RejectReason.OutsideLimits), form.message)
+        }
+    }
+
+    // It is stored as rejected before the answer comes back.
+    @Test
+    fun `an own order that is rejected before its answer is refused once`() {
+        val reason = RejectReason.OutsideLimits
+        orders.onPlace = { answer.await() }
+        ticketTest(ticket()) {
+            place()
+            val id = ids().single()
+            orders.set(
+                TestOrder(Buy, 1_000, 1, state = OrderState.Rejected, id = id, reason = reason),
+            )
+            assertFalse(form.canEdit || state.isFinished)
+            assertNull(form.message)
+            place()
+            assertEquals(1, ids().size)
+
+            answer.complete(OrderAnswer.Refused(reason))
+            assertEquals(TicketMessage.Refused(reason), form.message)
+            assertTrue(form.canPlace)
+            place()
+            assertEquals(2, ids().toSet().size)
         }
     }
 

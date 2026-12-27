@@ -1,12 +1,19 @@
 package dev.lotwise.feature.trade
 
+import android.os.Looper
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.AccessibilityAction
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.SemanticsPropertyKey
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher.Companion.expectValue
@@ -46,7 +53,11 @@ import androidx.compose.ui.test.withKeyDown
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.lotwise.core.data.FakeMarketRepository
 import dev.lotwise.core.data.FakeOrderRepository
@@ -59,6 +70,7 @@ import dev.lotwise.core.model.OrderState
 import dev.lotwise.core.model.Side
 import dev.lotwise.core.model.Side.Buy
 import dev.lotwise.core.model.Side.Sell
+import dev.lotwise.core.ui.LotwiseTheme
 import kotlin.time.Instant
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.CompletableDeferred
@@ -67,6 +79,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /** The window is high enough for the whole ticket, unless a test is about that. */
@@ -260,6 +273,41 @@ class TicketScreenTest {
         }
     }
 
+    /**
+     * On a busy main thread, a frame can still draw the state after the first digit when the second
+     * one is typed already. Here, a stopped lifecycle holds the next state back.
+     */
+    @Test
+    fun `a digit that is typed before the last one is drawn stays`() {
+        val owner = object : LifecycleOwner {
+            override val lifecycle = LifecycleRegistry(this)
+        }
+        owner.lifecycle.currentState = Lifecycle.State.RESUMED
+        val ticket = ticket()
+        compose.setContent {
+            CompositionLocalProvider(LocalLifecycleOwner provides owner) {
+                LotwiseTheme { OrderTicket(BANKA, Buy, null, {}, viewModel = ticket) }
+            }
+        }
+        val lots = compose.field("Lots")
+        lots.performTextReplacement("")
+        val type = lots.action(SemanticsActions.InsertTextAtCursor)
+        compose.mainClock.autoAdvance = false
+
+        type(AnnotatedString("1"))
+        shadowOf(Looper.getMainLooper()).idle()
+        compose.mainClock.scheduler.runCurrent()
+        owner.lifecycle.currentState = Lifecycle.State.CREATED
+        type(AnnotatedString("2"))
+        compose.mainClock.advanceTimeByFrame()
+        type(AnnotatedString("3"))
+        owner.lifecycle.currentState = Lifecycle.State.RESUMED
+        compose.mainClock.autoAdvance = true
+
+        lots.assertShows("123").assertCursorAt(3)
+        compose.onNodeWithText("Buy 123 lots").assertIsEnabled()
+    }
+
     @Test
     fun `a touch puts the cursor between the digits that are there`() {
         show()
@@ -311,6 +359,29 @@ class TicketScreenTest {
 
         compose.field("Price").performTextReplacement("")
         compose.onNodeWithText("100%").assertIsNotEnabled()
+    }
+
+    // The number of the button is then the one that the ticket had shown last.
+    @Test
+    fun `a button right after typing sets the number that the field shows`() {
+        show(price = 1_005)
+        compose.onNodeWithText("25%").performClick()
+
+        val typePrice = compose.field("Price").action(SemanticsActions.SetText)
+        val priceDown = compose.onNodeWithContentDescription("Price one step down")
+            .action(SemanticsActions.OnClick)
+        val typeLots = compose.field("Lots").action(SemanticsActions.SetText)
+        val percent = compose.onNodeWithText("25%").action(SemanticsActions.OnClick)
+        compose.runOnUiThread {
+            typePrice(AnnotatedString("1010"))
+            priceDown()
+            typeLots(AnnotatedString("7"))
+            percent()
+        }
+
+        compose.field("Price").assertShows("1.005")
+        compose.field("Lots").assertShows("248")
+        compose.onNodeWithText("Buy 248 lots").assertIsEnabled()
     }
 
     // Problems
@@ -397,10 +468,8 @@ class TicketScreenTest {
     fun `two clicks before the next frame place one order`() {
         orders.onPlace = { answer.await() }
         show()
-        val click = compose.onNodeWithText("Buy 1 lot").fetchSemanticsNode()
-            .config[SemanticsActions.OnClick].action!!
-        val type = compose.field("Lots").fetchSemanticsNode()
-            .config[SemanticsActions.SetText].action!!
+        val click = compose.onNodeWithText("Buy 1 lot").action(SemanticsActions.OnClick)
+        val type = compose.field("Lots").action(SemanticsActions.SetText)
 
         // In one go on the main thread, so there cannot be a frame in between.
         compose.runOnUiThread {
@@ -441,6 +510,27 @@ class TicketScreenTest {
         assertEquals(1, calls)
 
         market.setPrice(1_010)
+        compose.onNodeWithText("Buy 1 lot").assertIsNotEnabled()
+        assertEquals(1, calls)
+    }
+
+    @Test
+    fun `a finished ticket that is drawn a second time does not call back again`() {
+        val ticket = ticket()
+        var calls = 0
+        var isShown by mutableStateOf(true)
+        compose.setContent {
+            LotwiseTheme {
+                if (isShown) OrderTicket(BANKA, Buy, null, { calls++ }, viewModel = ticket)
+            }
+        }
+        compose.onNodeWithText("Buy 1 lot").performClick()
+        compose.waitForIdle()
+        assertEquals(1, calls)
+
+        isShown = false
+        compose.onNodeWithText("Buy 1 lot").assertDoesNotExist()
+        isShown = true
         compose.onNodeWithText("Buy 1 lot").assertIsNotEnabled()
         assertEquals(1, calls)
     }
@@ -514,6 +604,21 @@ class TicketScreenTest {
         market.downSince.value = null
         compose.onNodeWithText(reason).assertDoesNotExist()
         compose.onNodeWithText("Buy 2 lots").assertIsEnabled()
+    }
+
+    @Test
+    fun `an order that was sent does not wait for the connection`() {
+        orders.onPlace = { answer.await() }
+        show()
+        compose.onNodeWithText("Buy 1 lot").performClick()
+
+        market.downSince.value = Instant.fromEpochSeconds(0)
+        val reason = "You can place the order when it is back."
+        compose.onNodeWithText(reason, substring = true).assertDoesNotExist()
+
+        answer.complete(OrderAnswer.Unknown)
+        compose.onNodeWithText(reason, substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Buy 1 lot").assertIsNotEnabled()
     }
 
     // Space
@@ -654,6 +759,11 @@ class TicketScreenTest {
     ) = TicketViewModel(BANKA.value, side, price, savedState, market, orders)
 
     private fun drafts() = orders.placed.map { it.draft }
+
+    /** For actions in one go on the main thread, where no frame can come in between. */
+    private fun <T : Function<Boolean>> SemanticsNodeInteraction.action(
+        key: SemanticsPropertyKey<AccessibilityAction<T>>,
+    ): T = checkNotNull(fetchSemanticsNode().config[key].action)
 
     private fun assertValue(label: String, shown: String, spoken: String) {
         compose.onNodeWithText(label).assertIsDisplayed()
