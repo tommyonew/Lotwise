@@ -76,30 +76,25 @@ internal fun OrderProblem.text(forTalkBack: Boolean = false): String = when (thi
         upper.text(forTalkBack),
     )
 
-    is OrderProblem.NotEnoughCash -> {
-        val problem = when (val missing = missing) {
+    is OrderProblem.NotEnoughCash -> withHeld(
+        problem = when (val missing = missing) {
             null -> stringResource(R.string.trade_problem_cash_unknown)
             else -> stringResource(R.string.trade_problem_cash, missing.text(forTalkBack))
-        }
-        if (heldByOthers ==
-            Rupiah(0)
-        ) {
-            problem
-        } else {
-            withHeld(problem, heldByOthers.text(forTalkBack))
-        }
-    }
+        },
+        held = heldByOthers.takeIf { it > Rupiah(0) }?.text(forTalkBack),
+    )
 
-    is OrderProblem.NotEnoughLots -> {
-        val problem = stringResource(R.string.trade_problem_lots, missing.text(forTalkBack))
-        if (heldByOthers == Lots(0)) problem else withHeld(problem, heldByOthers.text(forTalkBack))
-    }
+    is OrderProblem.NotEnoughLots -> withHeld(
+        problem = stringResource(R.string.trade_problem_lots, missing.text(forTalkBack)),
+        held = heldByOthers.takeIf { it > Lots(0) }?.text(forTalkBack),
+    )
 }
 
+/** Mentions the open orders only when they hold something. */
 @Composable
 @ReadOnlyComposable
-private fun withHeld(problem: String, held: String) =
-    stringResource(R.string.trade_problem_held, problem, held)
+private fun withHeld(problem: String, held: String?) =
+    if (held == null) problem else stringResource(R.string.trade_problem_held, problem, held)
 
 @Composable
 @ReadOnlyComposable
