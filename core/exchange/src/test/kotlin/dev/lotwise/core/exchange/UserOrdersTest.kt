@@ -24,6 +24,8 @@ import dev.lotwise.core.model.OrderState.Rejected
 import dev.lotwise.core.model.Price
 import dev.lotwise.core.model.Side
 import dev.lotwise.core.model.StockCode
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.microseconds
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Instant
 import org.junit.Assert.assertEquals
@@ -51,7 +53,7 @@ class UserOrdersTest {
             )
             assertEquals(Accepted, submit("better", price(1), 2))
             assertReports(
-                OrderChanged(order("better", Filled, price(1), 2, fill(1, price(0), 2))),
+                OrderChanged(order("better", Filled, price(1), 2, fill(1, price(0), 2, later = 1))),
                 BookChanged(CODE, levels(10, first = 1)),
             )
         }
@@ -62,7 +64,7 @@ class UserOrdersTest {
 
         assertEquals(Accepted, submit("A", price(2), 12))
 
-        val fills = arrayOf(fill(1, price(0), 5), fill(2, price(1), 7))
+        val fills = arrayOf(fill(1, price(0), 5), fill(2, price(1), 7, later = 1))
         assertReports(
             OrderChanged(order("A", Filled, price(2), 12, *fills)),
             BookChanged(CODE, levels(3, 20, first = 1)),
@@ -74,7 +76,7 @@ class UserOrdersTest {
         book = levels(5, 10, 20)
 
         assertEquals(Accepted, submit("A", price(1), 30))
-        val first = arrayOf(fill(1, price(0), 5), fill(2, price(1), 10))
+        val first = arrayOf(fill(1, price(0), 5), fill(2, price(1), 10, later = 1))
         assertReports(
             OrderChanged(order("A", Partial, price(1), 30, *first)),
             BookChanged(CODE, levels(20, first = 2)),
@@ -155,11 +157,11 @@ class UserOrdersTest {
         bothSides {
             book = levels(5, 10, 20)
             submit("A", price(1), 30)
-            val first = arrayOf(fill(1, price(0), 5), fill(2, price(1), 10))
+            val first = arrayOf(fill(1, price(0), 5), fill(2, price(1), 10, later = 1))
             forgetReports()
 
             assertEquals(Accepted, amend("A", knownFilled = 15, price(2), 40))
-            val second = fill(3, price(2), 20)
+            val second = fill(3, price(2), 20, later = 2)
             assertReports(
                 OrderChanged(order("A", Partial, price(2), 40, *first, second)),
                 BookChanged(CODE, levels()),
@@ -283,7 +285,7 @@ class UserOrdersTest {
             submit("open", price(0), 30)
             submit("cancelled", price(0), 30)
             cancel("cancelled")
-            val fill = fill(1, price(0), 5)
+            val fill = fill(1, price(0), 5, later = 1)
             forgetReports()
 
             orders.endSession(reports::add)
@@ -346,7 +348,7 @@ class UserOrdersTest {
         assertReports(
             OrderChanged(order("A", Filled, price(0), 6, fill(1, price(0), 6))),
             BookChanged(CODE, levels(3)),
-            OrderChanged(order("B", Partial, price(1), 4, fill(1, price(0), 3))),
+            OrderChanged(order("B", Partial, price(1), 4, fill(1, price(0), 3, later = 1))),
             BookChanged(CODE, levels()),
         )
         assertEquals(order("C", Open, price(1), 4), find("C"))
@@ -362,6 +364,75 @@ class UserOrdersTest {
 
             for (id in listOf("first", "second")) assertEquals(Open, script.find(id)?.state)
         }
+    }
+
+    @Test
+    fun `fills stay 1 millisecond apart until the clock has caught up with them`() = bothSides {
+        val start = now
+        // What the clock says, and the time that the fill gets, both from the start on.
+        val times = listOf(
+            0.milliseconds to 0.milliseconds,
+            // The database keeps only whole milliseconds, so a smaller distance would get lost.
+            900.microseconds to 1.milliseconds,
+            1_999.microseconds to 2.milliseconds,
+            // The clock is set back, and goes on from there.
+            (-1).hours to 3.milliseconds,
+            (-1).hours + 250.milliseconds to 4.milliseconds,
+            // It is right again, but the last fill is still too close.
+            4_999.microseconds to 5.milliseconds,
+            6.milliseconds to 6.milliseconds,
+            7_500.microseconds to 7_500.microseconds,
+            250.milliseconds to 250.milliseconds,
+        )
+        for ((index, time) in times.withIndex()) {
+            val (clock, expected) = time
+            now = start + clock
+            // New orders and market steps take turns.
+            val isStep = index % 2 == 1
+            book = if (isStep) levels() else levels(1)
+            submit("$index", price(0), 1)
+            if (isStep) {
+                book = levels(1)
+                orders.match(CODE, now, reports::add)
+            }
+
+            assertEquals("$time", start + expected, find("$index")?.fills?.single()?.at)
+        }
+    }
+
+    @Test
+    fun `the end of a session between two fills changes nothing about their times`() = bothSides {
+        book = levels(1)
+        submit("A", price(0), 1)
+        orders.endSession(reports::add)
+        book = levels(1)
+        submit("B", price(0), 1)
+
+        assertEquals(listOf(fill(1, price(0), 1)), find("A")?.fills)
+        assertEquals(listOf(fill(1, price(0), 1, later = 1)), find("B")?.fills)
+    }
+
+    @Test
+    fun `a request without a fill uses up no time`() = bothSides {
+        fun sendWithoutFill(id: String) {
+            assertEquals(Accepted, submit("open $id", price(0), 5))
+            assertEquals(Accepted, submit("open $id", price(0), 5))
+            assertEquals(Refused(LotsOutOfRange), submit("refused $id", price(0), 0))
+            assertEquals(Accepted, amend("open $id", knownFilled = 0, price(0), 6))
+            assertEquals(Refused(LotsOutOfRange), amend("open $id", knownFilled = 0, price(0), 0))
+            orders.match(CODE, now, reports::add)
+            assertEquals(Accepted, cancel("open $id"))
+        }
+
+        sendWithoutFill("1")
+        book = levels(1)
+        submit("A", price(0), 1)
+        sendWithoutFill("2")
+        book = levels(1)
+        submit("B", price(0), 1)
+
+        assertEquals(listOf(fill(1, price(0), 1)), find("A")?.fills)
+        assertEquals(listOf(fill(1, price(0), 1, later = 1)), find("B")?.fills)
     }
 
     @Test
@@ -395,7 +466,7 @@ class UserOrdersTest {
 
         val reports = mutableListOf<MarketUpdate>()
 
-        private var now = Instant.parse("2026-12-27T10:00:00Z")
+        var now = Instant.parse("2026-12-27T10:00:00Z")
 
         override fun take(trade: Trade) {
             book = book.after(trade)
@@ -463,8 +534,9 @@ class UserOrdersTest {
             fills.toList(),
         )
 
-        /** A fill of this moment. */
-        fun fill(fillNo: Int, price: Price, lots: Int) = RemoteFill(fillNo, price, Lots(lots), now)
+        /** A fill of this moment, or so many milliseconds [later] than the clock says. */
+        fun fill(fillNo: Int, price: Price, lots: Int, later: Int = 0) =
+            RemoteFill(fillNo, price, Lots(lots), now + later.milliseconds)
 
         /** Checks everything that was reported since the last call. */
         fun assertReports(vararg expected: MarketUpdate) {

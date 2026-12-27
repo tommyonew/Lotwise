@@ -48,7 +48,7 @@ import kotlinx.coroutines.sync.withLock
  *
  * The stored fills are at every moment a beginning of the exchange's own list of all fills, without a
  * gap. Their order decides the profit of each sell, so a fill that comes in late would make it wrong
- * for good. Only for fills with the same time, [recover] cannot always know the order.
+ * for good.
  *
  * The requests run in [scope], and a request that throws must not end it. The account for the
  * collectors is computed in [computation].
@@ -231,11 +231,8 @@ internal class DefaultOrderRepository(
             return false
         }
         database.withWriteTransaction {
-            // All fills of one market step have the same time. The sort leaves them in the order in
-            // which the exchange got the orders, and that is how it fills those of one stock. But
-            // when a request reads the same time as a step or as another request, the fills can have
-            // happened in another order, and nothing here shows that. Cash and lots are right even
-            // then. Only the profit of a sell can differ.
+            // The exchange gives every fill a later time than the one before, across all orders. So
+            // this is the order in which they happened.
             dao.insertFills(remotes.flatMap { it?.fillRows().orEmpty() }.sortedBy { it.at })
             rows.zip(remotes) { row, remote -> dao.update(row.updatedBy(remote)) }
         }

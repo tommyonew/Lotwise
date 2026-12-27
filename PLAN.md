@@ -95,7 +95,7 @@ How to read a slice:
 - [x] **S18 [agent] [money] Recovering unknown orders.** After: S17. Owns: `:core:data`. Spec: §6 `OrderRepository`.
   - Test first: a lost reply that the exchange did receive, a request that it never received, a fill that happened while the link was down, and a process restart with one order in each open state.
   - Done when: after each case no order stays `Sending`, no fill is missing or doubled, and P1 holds.
-- [ ] **S18a [agent] [money] Fill times that always grow.** After: S18. Owns: `:core:exchange`, and in `:core:data` only one test for the example and the comments that become wrong. Spec: §4.4, §5.3, §6. Added on 2026-12-27, see S18 in `NOTES.md`.
+- [x] **S18a [agent] [money] Fill times that always grow.** After: S18. Owns: `:core:exchange`, and in `:core:data` only one test for the example and the comments that become wrong. Spec: §4.4, §5.3, §6. Added on 2026-12-27, see S18 in `NOTES.md`.
   - Test first: two fills in one market step, two at the same clock reading, and one after the clock was set back each get a later time than the fill before.
   - Done when: they pass, and the example in `NOTES.md` gives the right realised profit after a reconnect.
 

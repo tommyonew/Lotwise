@@ -70,5 +70,10 @@ data class RemoteOrder(
     val fills: List<RemoteFill>,
 )
 
-/** A trade of [lots] at [price] for one order. [fillNo] counts the fills of that order from 1 on. */
+/**
+ * A trade of [lots] at [price] for one order. [fillNo] counts the fills of that order from 1 on.
+ *
+ * [at] is at least 1 millisecond later than at every fill before, also at those of other orders. So
+ * it can be ahead of the clock, for example when that was set back.
+ */
 data class RemoteFill(val fillNo: Int, val price: Price, val lots: Lots, val at: Instant)
