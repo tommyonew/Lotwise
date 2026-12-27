@@ -8,10 +8,14 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import dev.lotwise.core.exchange.ExchangeClient
 import dev.lotwise.core.exchange.FaultControl
+import dev.lotwise.core.exchange.STOCKS
 import javax.inject.Qualifier
 import javax.inject.Singleton
+import kotlin.random.Random
 import kotlin.time.Clock
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 
 /** Marks the `Long` from which the simulated exchange gets all of its random numbers. */
 @Qualifier
@@ -33,11 +37,15 @@ internal object DataModule {
     @Provides
     @Singleton
     @ProcessScope
-    fun scope(): CoroutineScope = TODO()
+    fun scope(): CoroutineScope =
+        // One coroutine at a time, as the repository needs it. A failure in one of them does not end
+        // the others, but it ends the app like any other uncaught exception.
+        CoroutineScope(SupervisorJob() + Dispatchers.Default.limitedParallelism(1))
 
     @Provides
     @Singleton
-    fun database(@ApplicationContext context: Context): LotwiseDatabase = TODO()
+    fun database(@ApplicationContext context: Context): LotwiseDatabase =
+        lotwiseDatabase(context, "lotwise.db", Dispatchers.IO)
 
     @Provides
     @Singleton
@@ -47,7 +55,7 @@ internal object DataModule {
         @ExchangeSeed seed: Long,
         clock: Clock,
         faults: FaultControl,
-    ): ExchangeClient = TODO()
+    ): ExchangeClient = StoredExchangeClient(database.market, scope, seed, clock, faults)
 
     @Provides
     @Singleton
@@ -56,7 +64,8 @@ internal object DataModule {
         @ProcessScope scope: CoroutineScope,
         clock: Clock,
         @ExchangeSeed seed: Long,
-    ): ExchangeConnection = TODO()
+    ): ExchangeConnection =
+        ExchangeConnection(exchange, scope, clock, Random(seed), STOCKS.map { it.code }.toSet())
 
     @Provides
     @Singleton
@@ -66,5 +75,6 @@ internal object DataModule {
         database: LotwiseDatabase,
         clock: Clock,
         @ProcessScope scope: CoroutineScope,
-    ): MarketRepository = TODO()
+    ): MarketRepository =
+        DefaultMarketRepository(connection, exchange, database.market, clock, scope)
 }
