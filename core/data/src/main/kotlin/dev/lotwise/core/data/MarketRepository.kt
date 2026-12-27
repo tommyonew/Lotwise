@@ -26,8 +26,8 @@ interface MarketRepository {
 
     /**
      * The candles of the session before and of the running one, from the oldest to the unfinished
-     * one, about once a second. They have no part in the updates of [stock], so the last candle can
-     * be a little older than the quote.
+     * one. They come once a second and not with the updates of [stock], so the last candle can be a
+     * little older than the quote.
      *
      * The flow brings nothing until the first candles are there, and nothing while the link is down.
      * Whether they are stale is what [stock] says.

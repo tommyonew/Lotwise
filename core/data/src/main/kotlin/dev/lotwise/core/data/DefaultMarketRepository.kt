@@ -25,9 +25,9 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.WhileSubscribed
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.runningFold
-import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.transform
 import kotlinx.coroutines.flow.transformLatest
@@ -50,7 +50,9 @@ internal class DefaultMarketRepository(
     override val stocks: ImmutableList<StockInfo> =
         stocks.map { it.toStockInfo() }.toImmutableList()
 
-    /** What all screens see. Every event is read at once, and only the newest state goes on. */
+    // Every event is read at once, but a state flow only gives its newest state to who comes back to
+    // it. The first one does so for the pause between two updates, and the second one for a slow
+    // collector. conflate() would not do: it gives a waiting collector the first of several changes.
     private val market: Flow<Latest<MarketState>> = connection.updates
         .runningFold(LOADING) { latest, update ->
             when (update) {
@@ -58,15 +60,13 @@ internal class DefaultMarketRepository(
                 is Down -> latest.copy(downSince = update.since)
             }
         }
-        // Not conflate(), which gives a waiting collector the first of several changes and not the
-        // newest one.
         .stateIn(scope, WHILE_COLLECTED, LOADING)
         .transform { latest ->
             emit(latest)
             // Loading is no change, so the first snapshot does not have to wait for it.
             if (latest != LOADING) delay(LIMIT)
         }
-        .shareIn(scope, WHILE_COLLECTED, replay = 1)
+        .stateIn(scope, WHILE_COLLECTED, LOADING)
 
     override val quotes: Flow<Latest<ImmutableMap<StockCode, StockQuote>>> =
         market.map { Latest(it.value?.quotes, it.downSince) }.distinctUntilChanged()
@@ -79,7 +79,9 @@ internal class DefaultMarketRepository(
 
     private val candles: Map<StockCode, Lazy<Flow<ImmutableList<StockCandle>>>> =
         stocks.associate { stock ->
-            stock.code to lazy { candlesOf(stock.code).shareIn(scope, WHILE_COLLECTED, replay = 1) }
+            stock.code to lazy {
+                candlesOf(stock.code).stateIn(scope, WHILE_COLLECTED, null).filterNotNull()
+            }
         }
 
     override fun candles(code: StockCode): Flow<ImmutableList<StockCandle>> {
@@ -89,9 +91,9 @@ internal class DefaultMarketRepository(
 
     @OptIn(ExperimentalCoroutinesApi::class)
     private fun candlesOf(code: StockCode): Flow<ImmutableList<StockCandle>> = connection.updates
-        .filter { it is Down || (it is Event && it.event is Snapshot) }
-        .transformLatest { update ->
-            while (update is Event) {
+        .filter { it is Event && it.event is Snapshot }
+        .transformLatest {
+            while (true) {
                 val candles = try {
                     client.candles(code)
                 } catch (_: LinkDown) {
