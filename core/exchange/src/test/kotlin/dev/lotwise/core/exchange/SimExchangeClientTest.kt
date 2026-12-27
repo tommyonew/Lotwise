@@ -251,7 +251,7 @@ class SimExchangeClientTest {
         // Only an accepted new order uses the fault up.
         val refused = request("refused", Side.Buy, limits.upper.stepUp(), lots = 5)
         assertEquals(Refused(OutsideLimits), run.submit(refused))
-        assertEquals(Accepted, run.client.amend(ClientOrderId("open"), limits.lower, Lots(6)))
+        assertEquals(Accepted, run.amend("open", limits.lower, lots = 6))
         assertEquals(Accepted, run.client.cancel(ClientOrderId("open")))
         val reader = run.read(run.codes)
 
@@ -315,8 +315,8 @@ class SimExchangeClientTest {
         run.client.submit(request("A", Side.Buy, price, lots = 5))
         val reader = run.read(run.codes)
 
-        assertEquals(Accepted, run.client.amend(ClientOrderId("A"), price, Lots(5)))
-        assertEquals(Accepted, run.client.amend(ClientOrderId("A"), price, Lots(6)))
+        assertEquals(Accepted, run.amend("A", price, lots = 5))
+        assertEquals(Accepted, run.amend("A", price, lots = 6))
         runCurrent()
 
         val changes = reader.events.drop(1).map { (it as OrderChanged).order.lots }
@@ -656,7 +656,7 @@ class SimExchangeClientTest {
         /** One call of each function that needs the link. */
         fun calls(): List<suspend () -> Any?> = listOf(
             { client.submit(request("new", Side.Buy, BUSY.startPrice, lots = 5)) },
-            { client.amend(ClientOrderId("open"), BUSY.startPrice, Lots(9)) },
+            { client.amend(ClientOrderId("open"), Lots(0), BUSY.startPrice, Lots(9)) },
             { client.cancel(ClientOrderId("open")) },
             { client.orderState(ClientOrderId("open")) },
             { client.candles(BUSY.code) },
@@ -679,6 +679,10 @@ class SimExchangeClientTest {
             return client.submit(request).also { assertEquals(twin.submit(request), it) }
         }
 
+        /** Amends an order of which nothing is filled. */
+        suspend fun amend(id: String, price: Price, lots: Int): SubmitResult =
+            client.amend(ClientOrderId(id), knownFilledLots = Lots(0), price, Lots(lots))
+
         suspend fun sendSomething(random: Random) {
             val code = codes.random(random)
             val (bids, offers) = twin.market.book(code).run { bids to offers }
@@ -695,10 +699,14 @@ class SimExchangeClientTest {
                     )
                 }
 
-                random.nextBoolean() -> assertEquals(
-                    orders.amend(id, price, Lots(lots), clock.now(), twin::report),
-                    client.amend(id, price, Lots(lots)),
-                )
+                random.nextBoolean() -> {
+                    // The twin has the same fills, so it knows what the app has to say.
+                    val filled = Lots(orders.find(id)?.fills.orEmpty().sumOf { it.lots.value })
+                    assertEquals(
+                        orders.amend(id, filled, price, Lots(lots), clock.now(), twin::report),
+                        client.amend(id, filled, price, Lots(lots)),
+                    )
+                }
 
                 else -> assertEquals(orders.cancel(id, twin::report), client.cancel(id))
             }

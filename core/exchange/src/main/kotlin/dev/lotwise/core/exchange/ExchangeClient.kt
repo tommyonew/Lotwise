@@ -49,6 +49,13 @@ interface ExchangeClient {
     /** Gives an open order this [price] and these total [lots]. */
     suspend fun amend(id: ClientOrderId, price: Price, lots: Lots): SubmitResult
 
+    suspend fun amend(
+        id: ClientOrderId,
+        knownFilledLots: Lots,
+        price: Price,
+        lots: Lots,
+    ): SubmitResult
+
     suspend fun cancel(id: ClientOrderId): SubmitResult
 
     /** The order as it is now, or null when the exchange never received it. */

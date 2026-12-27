@@ -4,6 +4,7 @@ import dev.lotwise.core.exchange.MarketUpdate.BookChanged
 import dev.lotwise.core.exchange.MarketUpdate.OrderChanged
 import dev.lotwise.core.exchange.MarketUpdate.SessionStarted
 import dev.lotwise.core.exchange.MarketUpdate.Stepped
+import dev.lotwise.core.exchange.RefusalReason.FilledLotsDiffer
 import dev.lotwise.core.exchange.RefusalReason.OutsideLimits
 import dev.lotwise.core.exchange.SubmitResult.Accepted
 import dev.lotwise.core.exchange.SubmitResult.Refused
@@ -197,7 +198,7 @@ class SimExchangeOrdersTest {
         run.takeUpdates()
         val requests = listOf<suspend SimExchange.() -> Unit>(
             { submit(request("new", BUSY.code, Side.Buy, limits.upper, lots = 5)) },
-            { amend(ClientOrderId("open"), limits.upper, Lots(9)) },
+            { amend(ClientOrderId("open"), Lots(0), limits.upper, Lots(9)) },
             { cancel(ClientOrderId("open")) },
         )
 
@@ -240,7 +241,8 @@ class SimExchangeOrdersTest {
         val low = BUSY.startPrice.stepDown()
         exchange.submit(request("A", BUSY.code, Side.Buy, low, lots = 50_000))
         runCurrent()
-        exchange.amend(id, low, Lots(49_999))
+        val filled = exchange.orderState(id)?.fills.orEmpty().sumOf { it.lots.value }
+        exchange.amend(id, Lots(filled), low, Lots(49_999))
         runCurrent()
         exchange.cancel(id)
         runCurrent()
@@ -259,7 +261,7 @@ class SimExchangeOrdersTest {
                 run.exchange.submit(request("new", BUSY.code, Side.Buy, upper, lots = 1))
             }
             launch(start = CoroutineStart.UNDISPATCHED) {
-                run.exchange.amend(ClientOrderId("amended"), upper, Lots(1))
+                run.exchange.amend(ClientOrderId("amended"), Lots(0), upper, Lots(1))
             }
             run.clock.slept = 1.seconds
         }
@@ -386,9 +388,18 @@ class SimExchangeOrdersTest {
             val lots = (random.nextInt(filled + 1) + randomLots(order.code, random))
                 .coerceAtMost(50_000)
 
-            val answer = run.exchange.amend(order.clientOrderId, price, Lots(lots))
+            // Now and then the app does not know the last fill yet.
+            val known = if (random.nextInt(4) == 0) order.fills.dropLast(1) else order.fills
+            val knownLots = known.sumOf { it.lots.value }
 
-            if (lots > filled && price in run.limits(order.code)) {
+            val answer =
+                run.exchange.amend(order.clientOrderId, Lots(knownLots), price, Lots(lots))
+
+            if (knownLots != filled) {
+                assertEquals(Refused(FilledLotsDiffer), answer)
+                assertUnchanged(order)
+                order.count("amended without the last fill")
+            } else if (lots > filled && price in run.limits(order.code)) {
                 assertEquals(Accepted, answer)
                 check(order.copy(limitPrice = price, lots = Lots(lots)))
                 val amended = orders.getValue(order.clientOrderId)
@@ -562,6 +573,7 @@ class SimExchangeOrdersTest {
             "amended after a fill",
             "amended and filled at once",
             "amend refused",
+            "amended without the last fill",
             "cancelled",
             "cancelled after a fill",
             "expired",

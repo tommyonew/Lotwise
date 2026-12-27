@@ -85,6 +85,15 @@ internal class UserOrders(private val stocks: Map<StockCode, TradedStock>) {
         return Accepted
     }
 
+    fun amend(
+        id: ClientOrderId,
+        knownFilledLots: Lots,
+        price: Price,
+        lots: Lots,
+        now: Instant,
+        report: (MarketUpdate) -> Unit,
+    ): SubmitResult = TODO()
+
     fun cancel(id: ClientOrderId, report: (MarketUpdate) -> Unit): SubmitResult {
         val order = open[id] ?: return Refused(notOpen(id))
         save(order.after(OrderEvent.Cancel), newFills = emptyList(), report)

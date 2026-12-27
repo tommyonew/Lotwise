@@ -2,6 +2,7 @@ package dev.lotwise.core.exchange
 
 import dev.lotwise.core.exchange.MarketUpdate.BookChanged
 import dev.lotwise.core.exchange.MarketUpdate.OrderChanged
+import dev.lotwise.core.exchange.RefusalReason.FilledLotsDiffer
 import dev.lotwise.core.exchange.RefusalReason.LotsAlreadyFilled
 import dev.lotwise.core.exchange.RefusalReason.LotsOutOfRange
 import dev.lotwise.core.exchange.RefusalReason.OrderIsFinal
@@ -157,7 +158,7 @@ class UserOrdersTest {
             val first = arrayOf(fill(1, price(0), 5), fill(2, price(1), 10))
             forgetReports()
 
-            assertEquals(Accepted, amend("A", price(2), 40))
+            assertEquals(Accepted, amend("A", knownFilled = 15, price(2), 40))
             val second = fill(3, price(2), 20)
             assertReports(
                 OrderChanged(order("A", Partial, price(2), 40, *first, second)),
@@ -165,7 +166,7 @@ class UserOrdersTest {
             )
 
             // One lot more than the 35 that are filled.
-            assertEquals(Accepted, amend("A", price(0), 36))
+            assertEquals(Accepted, amend("A", knownFilled = 35, price(0), 36))
             assertReports(OrderChanged(order("A", Partial, price(0), 36, *first, second)))
 
             step(levels(5, first = 1))
@@ -195,13 +196,40 @@ class UserOrdersTest {
             Triple(price(1), 5, LotsAlreadyFilled),
         )
         for ((price, lots, reason) in cases) {
-            assertEquals("$price, $lots", Refused(reason), amend("A", price, lots))
+            assertEquals("$price, $lots", Refused(reason), amend("A", knownFilled = 5, price, lots))
         }
 
         assertReports()
         assertEquals(before, find("A"))
         assertEquals(levels(9), book)
     }
+
+    @Test
+    fun `an amend that is based on other filled lots is refused before everything else`() =
+        bothSides {
+            book = levels(5)
+            submit("A", price(0), 30)
+            forgetReports()
+            val before = find("A")
+            book = levels(9)
+
+            // The app does not know the fill, or only a part of it, or it knows too much.
+            for (known in listOf(0, 4, 6, 30)) {
+                assertEquals("$known", Refused(FilledLotsDiffer), amend("A", known, price(1), 40))
+            }
+            // Each of these has another problem as well.
+            for ((price, lots) in listOf(Price(845) to 40, price(1) to 0, price(1) to 5)) {
+                val answer = amend("A", knownFilled = 4, price, lots)
+                assertEquals("$price, $lots", Refused(FilledLotsDiffer), answer)
+            }
+
+            assertReports()
+            assertEquals(before, find("A"))
+            assertEquals(levels(9), book)
+
+            // With the fill that it knows now, the same amend is accepted.
+            assertEquals(Accepted, amend("A", knownFilled = 5, price(1), 40))
+        }
 
     @Test
     fun `a cancel ends an order and keeps its filled lots`() = bothSides {
@@ -236,7 +264,8 @@ class UserOrdersTest {
         forgetReports()
 
         for ((id, reason) in final.map { it to OrderIsFinal } + ("unknown" to UnknownOrder)) {
-            assertEquals(id, Refused(reason), amend(id, price(1), 10))
+            // One of them has 5 filled lots, but that it is final comes first.
+            assertEquals(id, Refused(reason), amend(id, knownFilled = 0, price(1), 10))
             assertEquals(id, Refused(reason), cancel(id))
         }
 
@@ -308,7 +337,7 @@ class UserOrdersTest {
         // A better limit for the market does not put an order in front.
         submit("B", price(1), 4)
         submit("C", price(1), 4)
-        amend("A", price(0), 6)
+        amend("A", knownFilled = 0, price(0), 6)
         forgetReports()
 
         step(levels(9, first = 0))
@@ -395,8 +424,15 @@ class UserOrdersTest {
             return orders.submit(request, now, reports::add)
         }
 
-        fun amend(id: String, price: Price, lots: Int): SubmitResult =
-            orders.amend(ClientOrderId(id), price, Lots(lots), now, reports::add)
+        fun amend(id: String, knownFilled: Int, price: Price, lots: Int): SubmitResult =
+            orders.amend(
+                ClientOrderId(id),
+                Lots(knownFilled),
+                price,
+                Lots(lots),
+                now,
+                reports::add,
+            )
 
         fun cancel(id: String): SubmitResult = orders.cancel(ClientOrderId(id), reports::add)
 
