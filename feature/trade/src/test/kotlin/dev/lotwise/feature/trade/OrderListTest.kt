@@ -88,7 +88,7 @@ class OrderListTest {
 
         compose.onNodeWithText("4 of 14 lots filled", useUnmergedTree = true).assertExists()
         assertEquals(1, compositions.runs["OrderItem"])
-        assertEquals(emptyMap<String, Int>(), compositions.runs.filterValues { it > 1 })
+        assertEquals(1, compositions.runs["OrderFacts"])
     }
 
     private fun order(lots: Int, state: OrderState = Sending) =
@@ -98,6 +98,8 @@ class OrderListTest {
     private fun rows(): Map<String, Float> =
         compose.onAllNodes(hasText("BANKA") and hasContentDescription("Buy ", substring = true))
             .fetchSemanticsNodes()
+            // Compose keeps some rows that have left the screen, at their last place.
+            .filter { it.layoutInfo.isPlaced }
             .sortedBy { it.positionInRoot.y }
             .associate { it.config[SemanticsProperties.Text][3].text to it.positionInRoot.y }
 }

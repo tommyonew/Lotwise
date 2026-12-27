@@ -181,6 +181,7 @@ class OrdersViewModelTest {
         fun cancel(id: ClientOrderId) {
             viewModel.askToCancel(id)
             viewModel.cancelOrder(id)
+            test.runCurrent()
         }
 
         /** What the screen shows in a new process. */

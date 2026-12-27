@@ -3,6 +3,7 @@ package dev.lotwise.feature.trade
 import android.view.MotionEvent
 import android.view.MotionEvent.ACTION_DOWN
 import android.view.MotionEvent.ACTION_UP
+import androidx.activity.ComponentDialog
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsProperties.LiveRegion
@@ -140,6 +141,7 @@ class OrdersScreenTest {
 
     @Test
     fun `also an order that has ended shows its filled lots, and a rejected one says why`() {
+        orders.setOrders(emptyList())
         compose.showOrders(orders)
         compose.onNodeWithText("History").performClick()
         listOf(OrderState.Cancelled, OrderState.Expired).forEach {
@@ -188,11 +190,14 @@ class OrdersScreenTest {
         compose.showOrders(orders)
         listOf(
             { compose.onNodeWithText("Keep order").assertHeightIsAtLeast(48.dp).performClick() },
-            { compose.runOnUiThread { ShadowDialog.getLatestDialog().onBackPressed() } },
+            {
+                val dialog = ShadowDialog.getLatestDialog() as ComponentDialog
+                compose.runOnUiThread { dialog.onBackPressedDispatcher.onBackPressed() }
+            },
             {
                 compose.runOnUiThread {
                     listOf(ACTION_DOWN, ACTION_UP).forEach {
-                        val touch = MotionEvent.obtain(0, 0, it, 1f, 1f, 0)
+                        val touch = MotionEvent.obtain(0, 0, it, -9f, -9f, 0)
                         ShadowDialog.getLatestDialog().dispatchTouchEvent(touch)
                     }
                 }

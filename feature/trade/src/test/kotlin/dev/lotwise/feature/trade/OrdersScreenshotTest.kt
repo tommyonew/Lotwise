@@ -38,10 +38,15 @@ class OrdersScreenshotTest {
     @Test
     fun `the open orders`() {
         setOpenOrders()
-        orders.onCancel = { OrderAnswer.Unknown }
+        val unanswered = ClientOrderId("unanswered")
+        orders.onCancel = {
+            if (orders.cancelled.last() == unanswered) OrderAnswer.Unknown else OrderAnswer.Accepted
+        }
         capture("orders-open") {
-            askToCancel(ClientOrderId("unanswered"))
-            cancelOrder(ClientOrderId("unanswered"))
+            listOf(unanswered, ClientOrderId("cancelling")).forEach {
+                askToCancel(it)
+                cancelOrder(it)
+            }
         }
     }
 
@@ -75,6 +80,7 @@ class OrdersScreenshotTest {
         order("bought", Buy, 3_950, 20, filled = 20, code = "KELVU"),
         order("unanswered", Buy, 545, 150, code = "RUMBI"),
         order("partial", Sell, 4_130, 10, filled = 4, code = "KELVU"),
+        order("cancelling", Buy, 176, 30, code = "JASQE"),
         order("open", Buy, 92, 1, code = "DOMZI"),
         order("sending", Buy, 11_250, 12, state = Sending, code = "PRUSK"),
     )
