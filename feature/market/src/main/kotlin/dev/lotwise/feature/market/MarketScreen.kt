@@ -22,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
@@ -129,35 +130,44 @@ private fun MarketRowItem(
                     onStockClick(row.code)
                 }
                 .semantics { contentDescription = spoken }
-                // The numbers have the rest of the space at the end, so that a flash can fill it.
+                // The numbers add the missing space, so that a flash is wider than its price.
                 .padding(start = spacing.medium, end = spacing.medium - spacing.extraSmall)
                 .padding(vertical = spacing.small),
             horizontalArrangement = Arrangement.spacedBy(spacing.small),
         ) {
             // The weight leaves the name only the width that the numbers do not need.
             Column(Modifier.weight(1f)) {
-                Text(row.code.value, style = MaterialTheme.typography.titleMedium)
+                Text(
+                    text = row.code.value,
+                    modifier = Modifier.spokenByRow(),
+                    style = MaterialTheme.typography.titleMedium,
+                )
                 Text(
                     text = row.name,
+                    modifier = Modifier.spokenByRow(),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodyMedium,
                 )
             }
             Column(horizontalAlignment = Alignment.End) {
-                val numberPadding = Modifier.padding(horizontal = spacing.extraSmall)
+                val numberModifier =
+                    Modifier.padding(horizontal = spacing.extraSmall).spokenByRow()
                 PriceFlash(price, Modifier.clip(MaterialTheme.shapes.extraSmall)) {
                     Text(
                         text = price.formatPlain(),
-                        modifier = numberPadding,
+                        modifier = numberModifier,
                         style = MaterialTheme.typography.titleMedium,
                     )
                 }
-                ChangeText(row.change, numberPadding, style = MaterialTheme.typography.bodyMedium)
+                ChangeText(row.change, numberModifier, style = MaterialTheme.typography.bodyMedium)
             }
         }
         HorizontalDivider(Modifier.padding(horizontal = spacing.medium))
     }
 }
+
+/** Without this, TalkBack reads the text once more after the sentence of its row. */
+private fun Modifier.spokenByRow() = semantics { hideFromAccessibility() }
 
 @PreviewLightDark
 @Composable
