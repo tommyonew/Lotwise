@@ -1,10 +1,15 @@
 package dev.lotwise.feature.market
 
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsMatcher.Companion.expectValue
+import androidx.compose.ui.test.SemanticsMatcher.Companion.keyIsDefined
+import androidx.compose.ui.test.SemanticsMatcher.Companion.keyNotDefined
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertContentDescriptionEquals
@@ -13,6 +18,7 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTopPositionInRootIsEqualTo
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasProgressBarRangeInfo
 import androidx.compose.ui.test.hasScrollToIndexAction
@@ -25,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.roundToIntRect
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.lotwise.core.data.FakeMarketRepository
+import dev.lotwise.core.data.MarketRepository
 import dev.lotwise.core.data.stockInfo
 import dev.lotwise.core.model.StockCode
 import kotlin.time.Instant
@@ -62,7 +69,7 @@ class MarketScreenTest {
         market.setPrice("BANKA", 1_005)
         compose.showMarket(market)
 
-        // The description of the row itself. TalkBack reads it instead of what is in the row.
+        // The description of the row alone, without those of the texts in it.
         compose.onNode(hasClickAction(), useUnmergedTree = true)
             .assertContentDescriptionEquals(
                 "BANKA, Banka Company, 1,005 rupiah, up 0.50 percent",
@@ -72,6 +79,11 @@ class MarketScreenTest {
                     it.config.getOrNull(SemanticsActions.OnClick)?.label == "open the stock"
                 },
             )
+        // TalkBack reads the texts of a row after its description, except for the hidden ones.
+        val isReadAgain = hasAnyAncestor(hasClickAction()) and
+            keyIsDefined(SemanticsProperties.Text) and
+            keyNotDefined(SemanticsProperties.HideFromAccessibility)
+        compose.onAllNodes(isReadAgain, useUnmergedTree = true).assertCountEquals(0)
     }
 
     @Test
@@ -111,6 +123,8 @@ class MarketScreenTest {
             .assert(
                 hasText("The app tries again by itself. The prices appear when it is connected."),
             )
+            // TalkBack says it without being asked, because the user is waiting for the prices.
+            .assert(expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
         compose.onAllNodes(hasClickAction()).assertCountEquals(0)
     }
 
@@ -144,15 +158,21 @@ class MarketScreenTest {
 
     @Test
     @Config(qualifiers = "w360dp-h400dp")
-    fun `a message is in the middle of the space that the bars leave free`() {
+    fun `loading is in the middle of the space that the bars leave free`() =
+        assertInTheMiddleOfTheFreeSpace(marketOf("BANKA"), "Loading")
+
+    @Test
+    @Config(qualifiers = "w360dp-h400dp")
+    fun `a lost connection is in the middle of the space that the bars leave free`() {
         val market = marketOf("BANKA")
         market.downSince.value = Instant.fromEpochSeconds(0)
-        compose.showMarket(market, PaddingValues(bottom = 200.dp))
-
-        val message = compose.onNodeWithText("No connection to the exchange").getBoundsInRoot()
-        val middle = (message.top + message.bottom) / 2
-        assertTrue("$middle", middle in 99.dp..101.dp)
+        assertInTheMiddleOfTheFreeSpace(market, "No connection to the exchange")
     }
+
+    @Test
+    @Config(qualifiers = "w360dp-h400dp")
+    fun `a market without stocks is in the middle of the space that the bars leave free`() =
+        assertInTheMiddleOfTheFreeSpace(marketWithoutStocks(), "No stocks")
 
     @Test
     @Config(qualifiers = "w360dp-h800dp", fontScale = 2f)
@@ -173,6 +193,15 @@ class MarketScreenTest {
             part(it).getBoundsInRoot().right
         }
         assertEquals("$rightEdges", 1, rightEdges.toSet().size)
+    }
+
+    /** The window is 400 dp high, and a bar covers the lower half of it. */
+    private fun assertInTheMiddleOfTheFreeSpace(market: MarketRepository, text: String) {
+        compose.showMarket(market, PaddingValues(bottom = 200.dp))
+
+        val bounds = compose.onNodeWithText(text).getBoundsInRoot()
+        val middle = (bounds.top + bounds.bottom) / 2
+        assertTrue("$middle", middle in 99.dp..101.dp)
     }
 
     /** One text of a row, which is a single element for TalkBack. */
