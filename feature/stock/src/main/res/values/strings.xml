@@ -27,6 +27,16 @@
     <!-- For TalkBack: price, lots and time, as in "1,005 rupiah, 12 lots, 10:32:05". -->
     <string name="stock_spoken_trade">%1$s, %2$s, %3$s</string>
 
+    <string name="stock_close">Close</string>
+    <!-- The highest and the lowest price in the chart, as in "Highest 1.030". -->
+    <string name="stock_highest">Highest %1$s</string>
+    <string name="stock_lowest">Lowest %1$s</string>
+    <string name="stock_chart_loading">Loading the chart</string>
+    <!-- For TalkBack: the lowest, the highest and the last price. -->
+    <string name="stock_spoken_chart">Chart of the last 10 minutes, from %1$s to %2$s, now %3$s</string>
+    <!-- For TalkBack: time, four prices and lots of the values above the chart. -->
+    <string name="stock_spoken_candle">%1$s, open %2$s, high %3$s, low %4$s, close %5$s, %6$s</string>
+
     <string name="stock_buy">Buy</string>
     <string name="stock_sell">Sell</string>
 

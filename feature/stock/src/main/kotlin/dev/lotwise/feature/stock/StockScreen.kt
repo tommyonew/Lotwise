@@ -50,7 +50,7 @@ import kotlinx.collections.immutable.persistentListOf
 private val MaxContentWidth = 640.dp
 
 /**
- * One stock with its prices of the day, its order book and its latest trades.
+ * One stock with its prices of the day, its chart, its order book and its latest trades.
  *
  * The [contentPadding] is the space that the bars of the app cover. The content scrolls behind the
  * upper one, and the buttons stay above the lower one.
@@ -114,7 +114,7 @@ private fun LoadedStock(
     val direction = LocalLayoutDirection.current
     val start = contentPadding.calculateStartPadding(direction)
     val end = contentPadding.calculateEndPadding(direction)
-    // Remembered, because every trade would be composed again for a new object of the same zone.
+    // Remembered, because a new object of the same zone would compose the chart and all trades again.
     val phoneZone = ZoneId.systemDefault()
     val zone = remember(phoneZone) { phoneZone }
     Column(modifier.fillMaxSize()) {
@@ -130,6 +130,9 @@ private fun LoadedStock(
         ) {
             item(key = "header") {
                 StockHeaderSection(state.header, Modifier.centeredContent())
+            }
+            item(key = "chart") {
+                CandleChart(state.candles, zone, Modifier.centeredContent())
             }
             item(key = "book") {
                 OrderBookSection(state.book, onPriceClick, Modifier.centeredContent())
@@ -204,7 +207,15 @@ private fun StockContentPreview() = LotwiseTheme {
         Trade(number = 2, Price(1_005), Lots(1_174), at = Instant.fromEpochSeconds(9)),
         Trade(number = 1, Price(1_000), Lots(12), at = Instant.fromEpochSeconds(5)),
     )
-    Surface {
-        StockContent(StockUiState.Loaded(header, persistentListOf(), book, trades), {}, {}, {})
-    }
+    val candles = persistentListOf(
+        Candle(
+            start = Instant.fromEpochSeconds(0),
+            open = Price(1_000),
+            high = Price(1_010),
+            low = Price(995),
+            close = Price(1_005),
+            lots = Lots(1_186),
+        ),
+    )
+    Surface { StockContent(StockUiState.Loaded(header, candles, book, trades), {}, {}, {}) }
 }
