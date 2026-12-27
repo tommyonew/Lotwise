@@ -6,6 +6,7 @@ import dev.lotwise.core.exchange.MarketEvent.QuoteChanged
 import dev.lotwise.core.exchange.MarketEvent.SessionStarted
 import dev.lotwise.core.exchange.MarketEvent.Snapshot
 import dev.lotwise.core.exchange.MarketEvent.Traded
+import dev.lotwise.core.model.ClientOrderId
 import dev.lotwise.core.model.StockCode
 import java.util.concurrent.CopyOnWriteArraySet
 import kotlinx.coroutines.channels.Channel
@@ -20,6 +21,9 @@ internal class EventFeed {
     /** The number of the last event. */
     private var seq = 0L
 
+    /** Every order as the last event had it. */
+    private val orders = mutableMapOf<ClientOrderId, RemoteOrder>()
+
     /** Safe to use from several threads, because [close] can come at any time. */
     private val readers = CopyOnWriteArraySet<Reader>()
 
@@ -29,7 +33,12 @@ internal class EventFeed {
             when (update) {
                 is MarketUpdate.Stepped -> tell(update)
 
-                is MarketUpdate.OrderChanged -> tell(null) { OrderChanged(it, update.order) }
+                is MarketUpdate.OrderChanged -> {
+                    val order = update.order
+                    // An amend can ask for the price and the lots that the order already has.
+                    val isNew = orders.put(order.clientOrderId, order) != order
+                    if (isNew) tell(null) { OrderChanged(it, order) }
+                }
 
                 is MarketUpdate.BookChanged -> tell(update.code) {
                     BookChanged(it, update.code, update.book)
