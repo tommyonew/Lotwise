@@ -301,12 +301,12 @@ class ExchangeConnectionTest {
             val handler = CoroutineExceptionHandler { _, failure -> failures += failure }
             val scope = CoroutineScope(StandardTestDispatcher(testScheduler) + Job() + handler)
             val run = Run(this, scope = scope)
-            val failure = IllegalStateException("any")
-            run.client.onConnect = { throw failure }
+            run.client.onConnect = { throw IllegalStateException("any") }
             run.collect()
             advanceTimeBy(1.minutes)
 
-            assertEquals(listOf<Throwable>(failure), failures)
+            // Not the same object: on its way, coroutines copy it for a better stack trace.
+            assertEquals("any", (failures.single() as IllegalStateException).message)
             assertFalse(scope.isActive)
             assertEquals(1, run.client.tries.size)
         }
