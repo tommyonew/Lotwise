@@ -401,6 +401,18 @@ class UserOrdersTest {
     }
 
     @Test
+    fun `the end of a session between two fills changes nothing about their times`() = bothSides {
+        book = levels(1)
+        submit("A", price(0), 1)
+        orders.endSession(reports::add)
+        book = levels(1)
+        submit("B", price(0), 1)
+
+        assertEquals(listOf(fill(1, price(0), 1)), find("A")?.fills)
+        assertEquals(listOf(fill(1, price(0), 1, later = 1)), find("B")?.fills)
+    }
+
+    @Test
     fun `a request without a fill uses up no time`() = bothSides {
         fun sendWithoutFill(id: String) {
             assertEquals(Accepted, submit("open $id", price(0), 5))

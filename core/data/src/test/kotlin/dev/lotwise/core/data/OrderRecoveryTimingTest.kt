@@ -113,8 +113,8 @@ class OrderRecoveryTimingTest {
         // removes 10 of 15 lots with a basis of 1,552,325, which is 1,034,883 (.33).
         for ((seconds, profit) in listOf(
             Triple(1, 2, 3) to 62_367L,
-            // In one market step, the order that the exchange got first fills first.
-            Triple(1, 1, 1) to 45_675L,
+            // As in one market step: the order that came in first has all of its fills first.
+            Triple(1, 3, 2) to 45_675L,
         )) {
             val database = openDatabase(queryContext = dispatcher)
             val exchange = ScriptedExchange(VirtualClock(dispatcher.scheduler))
