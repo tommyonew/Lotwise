@@ -4,6 +4,7 @@ import androidx.room3.withWriteTransaction
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.lotwise.core.data.OrderAnswer.Accepted
 import dev.lotwise.core.data.OrderAnswer.NoConnection
+import dev.lotwise.core.data.OrderAnswer.Problems
 import dev.lotwise.core.data.OrderAnswer.Unknown
 import dev.lotwise.core.exchange.LinkDown
 import dev.lotwise.core.exchange.RefusalReason
@@ -11,16 +12,20 @@ import dev.lotwise.core.exchange.RemoteFill
 import dev.lotwise.core.exchange.RemoteOrder
 import dev.lotwise.core.exchange.SubmitResult
 import dev.lotwise.core.model.Lots
+import dev.lotwise.core.model.OrderProblem.NotEnoughCash
 import dev.lotwise.core.model.OrderState
 import dev.lotwise.core.model.Price
 import dev.lotwise.core.model.Rupiah
 import dev.lotwise.core.model.Side
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
@@ -108,7 +113,7 @@ class OrderRecoveryTimingTest {
         // removes 10 of 15 lots with a basis of 1,552,325, which is 1,034,883 (.33).
         for ((seconds, profit) in listOf(
             Triple(1, 2, 3) to 62_367L,
-            // At the same moment, the order that the exchange got first fills first.
+            // In one market step, the order that the exchange got first fills first.
             Triple(1, 1, 1) to 45_675L,
         )) {
             val database = openDatabase(queryContext = dispatcher)
@@ -257,6 +262,51 @@ class OrderRecoveryTimingTest {
             database.close()
         }
     }
+
+    @Test
+    fun `answers that cannot be stored leave the amend unclear`() = runTest(dispatcher) {
+        val repository = start()
+        repository.place(A, buy(995, 10))
+        database.whileFull {
+            assertCannotStore { repository.amend(A, 995, Lots(900)) }
+            exchange.has(remote(A, OrderState.Open, 995, 900))
+            // The first try asks and cannot store the answer. Only 10 lots are stored, so without a
+            // new question the second try would find enough cash.
+            assertCannotStore { repository.place(B, buy(995, 900)) }
+            repository.place(B, buy(995, 900))
+        }
+
+        // 900 lots at 995 cost 89,550,000 and the fee 134,325, which is 89,684,325. The first order
+        // holds that, so 10,315,675 are left, and the second one needs 79,368,650 more.
+        val problem = NotEnoughCash(Rupiah(79_368_650), heldByOthers = Rupiah(89_684_325))
+        val answer = repository.place(B, buy(995, 900))
+        assertEquals(Problems(persistentListOf(problem)), answer)
+        // The new order and its amend. The second order never got there.
+        assertEquals(listOf(A, A), exchange.requests)
+    }
+
+    @Test
+    fun `a listener that goes away before the last answer stores nothing, and the next one asks`() =
+        runTest(dispatcher) {
+            val repository = startWithBuyAndSell(price = 1_095)
+            database.whileFull { repository.amend(A, 1_100, Lots(10)) }
+            val before = repository.now()
+
+            exchange.state = { id -> if (id == A) FILLED_BUY else awaitCancellation() }
+            val listener = backgroundScope.launch { repository.applyOrderEvents() }
+            runCurrent()
+            listener.cancel()
+            assertEquals(before, repository.now())
+
+            // What the exchange did with the amend is still not known.
+            exchange.state = { throw LinkDown() }
+            assertEquals(NoConnection, repository.place(C, buy(1_000, 1)))
+
+            exchange.has(FILLED_BUY, FILLED_SELL)
+            backgroundScope.launch { repository.applyOrderEvents() }
+            assertEquals(Rupiah(45_675), repository.now().account.realisedProfit)
+            assertEquals(Accepted, repository.place(C, buy(1_000, 1)))
+        }
 
     @Test
     fun `a request waits until all answers are there and stored`() = runTest(dispatcher) {

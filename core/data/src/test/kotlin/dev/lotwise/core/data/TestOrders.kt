@@ -155,8 +155,11 @@ internal class LossyExchange(
     }
 }
 
-/** Runs an [amend] that the exchange accepts, while the disk is too full to store it. */
-internal suspend fun LotwiseDatabase.whileFull(amend: suspend () -> Unit) {
+/**
+ * Runs a [request] while the disk is too full to store the price and the lots of an order that is
+ * there already. The request must fail because of that.
+ */
+internal suspend fun LotwiseDatabase.whileFull(request: suspend () -> Unit) {
     useWriterConnection {
         it.executeSQL(
             """
@@ -165,13 +168,19 @@ internal suspend fun LotwiseDatabase.whileFull(amend: suspend () -> Unit) {
             """,
         )
     }
+    assertCannotStore(request)
+    useWriterConnection { it.executeSQL("DROP TRIGGER disk_full") }
+}
+
+/** For one of several requests in the same [whileFull]. */
+internal suspend fun assertCannotStore(request: suspend () -> Unit) {
     try {
-        amend()
-        fail("The amend was stored")
+        request()
     } catch (_: SQLiteException) {
         // What a full disk throws as well.
+        return
     }
-    useWriterConnection { it.executeSQL("DROP TRIGGER disk_full") }
+    fail("The disk was not too full")
 }
 
 internal fun orderId(id: String) = ClientOrderId(id)
