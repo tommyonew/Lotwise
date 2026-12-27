@@ -1,15 +1,21 @@
 package dev.lotwise.core.ui
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.lotwise.core.model.Price
 import dev.lotwise.core.model.Rupiah
@@ -91,9 +97,12 @@ class ValueTextsTest {
 
     // A line without a letter takes the direction of the phone, which would show "%1,25+ ▲".
     @Test
-    @Config(qualifiers = "ar-rEG-ldrtl")
     fun `a change is not mirrored on a phone that reads from right to left`() {
-        show { ChangeText(PriceChange(last = Price(810), reference = Price(800))) }
+        show {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                ChangeText(PriceChange(last = Price(810), reference = Price(800)))
+            }
+        }
 
         val layout = compose.onNodeWithText("▲ +1,25%").textLayout()
         val positions = "▲ +1,25%".indices.map { layout.getBoundingBox(it).left }
@@ -133,6 +142,15 @@ class ValueTextsTest {
         val style = compose.onNodeWithText("Rp1.001.500").textLayout().layoutInput.style
         // The size of Material's headlineLarge.
         assertTrue("${style.fontSize}", style.fontSize.value == 32f)
+    }
+
+    // Cut off without a sign, it would look like a smaller amount.
+    @Test
+    fun `an amount that does not fit at half its size ends with dots`() {
+        show { RupiahText(Rupiah(9_999_999_999_999), Modifier.width(60.dp)) }
+
+        val layout = compose.onNodeWithText("Rp9.999.999.999.999").textLayout()
+        assertTrue(layout.isLineEllipsized(0))
     }
 
     private fun show(content: @Composable () -> Unit) = compose.setContent {
