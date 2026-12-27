@@ -148,10 +148,10 @@ class StockScreenTest {
 
         repeat(5) { list.performTouchInput { swipeUp() } }
         assertButtonsEndAt(320.dp)
-        // The oldest trade is whole, above the bar with the buttons.
+        // The oldest trade is whole, and does not touch the bar, which begins 16 dp above "Buy".
         compose.onNodeWithText("10:32:01", useUnmergedTree = true).assertIsWhole()
         val gap = bounds("Buy").top - bounds("10:32:01").bottom
-        assertTrue("$gap", gap in 16.dp..40.dp)
+        assertTrue("$gap", gap in 32.dp..40.dp)
     }
 
     @Test
