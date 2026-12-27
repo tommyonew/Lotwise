@@ -15,3 +15,7 @@ androidComponents {
         it.hostTests[HostTestBuilder.UNIT_TEST_TYPE]?.enable = true
     }
 }
+
+dependencies {
+    testImplementation(testFixtures(project(":core:ui")))
+}

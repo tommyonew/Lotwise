@@ -128,7 +128,7 @@ How to read a slice:
 - [x] **S26 [agent] Orders.** After: S18, S25. Owns: `:feature:trade`. Spec: §7 Orders.
   - Test first: Open and History tabs, cancel with a confirmation, amend that opens the ticket filled in, and the text "Checking with the exchange" for an unknown result.
   - Done when: they pass, and a partly filled order shows filled and total lots.
-- [ ] **S27 [agent] Portfolio.** After: S18, S19, S19a. Owns: `:feature:portfolio`. Spec: §7 Portfolio, §5.5.
+- [x] **S27 [agent] Portfolio.** After: S18, S19, S19a. Owns: `:feature:portfolio`. Spec: §7 Portfolio, §5.5.
   - Test first: total value, both cash figures and both profits for a hand-computed account, updating when a price changes.
   - Done when: they pass, the debug build has the "Connection" menu, and a test in `testReleaseUnitTest` shows that the release variant does not contain it. The menu only takes callbacks, because a feature may not depend on `:core:exchange`. S28 connects them to `FaultControl`.
 - [ ] **S28 [agent] App shell.** After: S21, S24, S26, S27. Owns: `:app`. Spec: §7, §8, D-05.
