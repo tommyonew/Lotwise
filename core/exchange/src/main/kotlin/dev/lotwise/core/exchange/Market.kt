@@ -54,6 +54,9 @@ internal class Market(
     /** The order book of a stock, without the lots that the user's orders have taken. */
     fun book(code: StockCode): OrderBook = listings.getValue(code).market.book
 
+    /** The last [TRADES] trades of a stock at most, from the oldest to the newest. */
+    fun trades(code: StockCode): List<TimedTrade> = listings.getValue(code).trades.toList()
+
     /** The candles of the session before and of the running one, up to the unfinished candle. */
     fun candles(code: StockCode): List<Candle> = listings.getValue(code).candles
 
@@ -66,8 +69,10 @@ internal class Market(
     fun step(now: Instant): List<MarketUpdate> {
         val updates = mutableListOf<MarketUpdate>()
         for ((code, listing) in listings) {
-            val step = listing.step()
-            updates += MarketUpdate.Stepped(code, step, listing.quote)
+            val lastBook = listing.market.book
+            val step = listing.step(now)
+            val hasNewBook = step.book != lastBook
+            updates += MarketUpdate.Stepped(code, step, listing.quote, now, hasNewBook)
             // After the trade of the market, so the user gets only lots that are left in this book.
             orders.match(code, now, updates::add)
         }
@@ -97,17 +102,21 @@ internal class Market(
         var quote = Quote(reference = price)
             private set
 
+        val trades = ArrayDeque<TimedTrade>()
+
         private var finishedCandles = emptyList<Candle>()
 
         private var candle = Candle(start, lastPrice = price)
 
         val candles: List<Candle> get() = finishedCandles + candle
 
-        fun step(): MarketStep {
+        fun step(now: Instant): MarketStep {
             val step = market.step()
             step.trade?.let { trade ->
                 quote = quote.after(trade)
                 candle = candle.after(trade)
+                if (trades.size == TRADES) trades.removeFirst()
+                trades += TimedTrade(trade, now)
             }
             return step
         }
@@ -131,13 +140,25 @@ internal class Market(
          * the same number as a neighbouring seed with another one.
          */
         const val MORE_THAN_ALL_SESSIONS = 1_000_003L
+
+        /** As many as a screen shows of one stock (SPEC.md §7). */
+        const val TRADES = 100
     }
 }
 
 /** Something that changed in the [Market]. */
 internal sealed interface MarketUpdate {
-    /** One stock did its part of a step. The [quote] is the one after it. */
-    data class Stepped(val code: StockCode, val step: MarketStep, val quote: Quote) : MarketUpdate
+    /**
+     * One stock did its part of a step, which ended [at] this time. The [quote] is the one after it,
+     * and [hasNewBook] says whether the book is another one than before the step.
+     */
+    data class Stepped(
+        val code: StockCode,
+        val step: MarketStep,
+        val quote: Quote,
+        val at: Instant,
+        val hasNewBook: Boolean,
+    ) : MarketUpdate
 
     /** An order of the user is new or has changed. */
     data class OrderChanged(val order: RemoteOrder) : MarketUpdate
@@ -145,6 +166,6 @@ internal sealed interface MarketUpdate {
     /** A stock has another book, without a step of the market. */
     data class BookChanged(val code: StockCode, val book: OrderBook) : MarketUpdate
 
-    /** The session before is over, and this one runs. */
+    /** The session before is over, and this one runs. Every stock has a new quote. */
     data class SessionStarted(val sessionId: Long) : MarketUpdate
 }
