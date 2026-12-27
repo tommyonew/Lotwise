@@ -174,6 +174,7 @@ Two properties always hold, and property tests check them:
 
 - The new total lots must be more than the lots already filled.
 - For checks 4 and 5, the order's own hold counts as available, because the amend replaces it. Without this rule the user cannot raise an order that uses all their cash.
+- The amend is sent with the filled lots that the check used. If the order has filled further in the meantime, the exchange refuses the amend (§5.3). The app then shows the new fill, and the user can try again.
 
 ### 4.6 Order states
 
@@ -200,7 +201,7 @@ interface ExchangeClient {
     fun events(codes: Set<StockCode>): Flow<MarketEvent>// snapshot first, then live; ends with LinkDown
     suspend fun candles(code: StockCode): List<Candle>
     suspend fun submit(order: OrderRequest): SubmitResult   // Accepted | Refused(reason); throws LinkDown
-    suspend fun amend(id: ClientOrderId, price: Price, lots: Lots): SubmitResult
+    suspend fun amend(id: ClientOrderId, knownFilledLots: Lots, price: Price, lots: Lots): SubmitResult
     suspend fun cancel(id: ClientOrderId): SubmitResult
     suspend fun orderState(id: ClientOrderId): RemoteOrder? // null = the exchange never received it
 }
@@ -221,6 +222,7 @@ interface ExchangeClient {
 - The exchange checks step and limits again and refuses a bad order. It does not know the user's cash: the app checks that (§4.5).
 - An open buy fills when the best offer is at or below its limit. It takes the offered lots level by level at the offered prices. A sell mirrors this on the bids. What does not fill stays open.
 - `submit` with a `ClientOrderId` that the exchange already knows returns the first result and changes nothing.
+- `amend` carries the filled lots that the app knows. If they are not those at the exchange, it refuses and changes nothing. Without this rule, a fill at the old price just before the amend could spend more cash than there is.
 
 ### 5.4 Sessions
 

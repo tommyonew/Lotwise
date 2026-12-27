@@ -2,7 +2,10 @@
 
 ## S17 2026-12-27
 
-Blocked before it started: SPEC.md has no rule for a buy that fills while its amend is on the way.
+Was blocked before it started: SPEC.md had no rule for a buy that fills while its amend is on the way.
+
+**Decided** on 2026-12-27 by the human: rule A. It is in SPEC.md §4.5, §5.1 and §5.3 now. S17 also makes
+the change to `amend` in `:core:exchange`.
 
 **Tried**
 
@@ -41,5 +44,3 @@ One of these rules in SPEC.md:
 - **C. An amend is a cancel and a new order.** The new order is sent when the final fills of the old
   one are known. It is always safe, but the order gets a new id, loses its place and appears twice in
   the history. It changes §4.5, §5.1 and §7.
-
-S18, S25, S26, S27 and everything from S28 on wait for S17. S19 to S24 do not.
