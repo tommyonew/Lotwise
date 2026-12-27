@@ -1,0 +1,426 @@
+package dev.lotwise.feature.trade
+
+import androidx.lifecycle.SavedStateHandle
+import app.cash.turbine.test
+import dev.lotwise.core.data.FakeOrderRepository
+import dev.lotwise.core.data.FakeOrderRepository.Placed
+import dev.lotwise.core.data.MarketRepository
+import dev.lotwise.core.data.OrderAnswer
+import dev.lotwise.core.data.RejectReason
+import dev.lotwise.core.model.ClientOrderId
+import dev.lotwise.core.model.Lots
+import dev.lotwise.core.model.OrderDraft
+import dev.lotwise.core.model.OrderProblem
+import dev.lotwise.core.model.OrderState
+import dev.lotwise.core.model.Price
+import dev.lotwise.core.model.Rupiah
+import dev.lotwise.core.model.Side
+import dev.lotwise.core.model.Side.Buy
+import dev.lotwise.core.model.Side.Sell
+import kotlin.time.Instant
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+
+/** What happens after a tap on the button, and what of the ticket survives the process. */
+class TicketPlacingTest {
+    @get:Rule
+    val mainDispatcher = MainDispatcherRule()
+
+    private val market = market().apply { setPrice(1_000) }
+    private val orders = FakeOrderRepository().apply { setOrders(emptyList()) }
+    private var savedState = SavedStateHandle()
+
+    /** The request waits for this answer as long as the test does not give it. */
+    private val answer = CompletableDeferred<OrderAnswer.ToPlace>()
+
+    // One tap, one order
+
+    @Test
+    fun `it sends exactly what is in the ticket, for a buy and for a sell`() {
+        orders.set(TestOrder(Buy, 1_000, 10, fills = listOf(1_000 to 10)))
+
+        ticketTest(ticket(Buy, price = 1_000)) {
+            viewModel.typeLots("10")
+            place()
+        }
+        ticketTest(TicketViewModel("BANKA", Sell, 1_100, SavedStateHandle(), market, orders)) {
+            viewModel.typeLots("4")
+            place()
+        }
+
+        assertEquals(listOf(draft(Buy, 1_000, 10), draft(Sell, 1_100, 4)), drafts())
+        assertEquals("Different ids", 2, ids().toSet().size)
+    }
+
+    @Test
+    fun `a tap right after a change sends the new numbers`() = ticketTest(ticket()) {
+        assertEquals("1000" to "1", form.price.digits to form.lots.digits)
+
+        viewModel.setSide(Sell)
+        viewModel.typePrice("1.010")
+        viewModel.typeLots("7")
+        place()
+
+        assertEquals(listOf(draft(Sell, 1_010, 7)), drafts())
+    }
+
+    @Test
+    fun `two quick taps place one order`() {
+        orders.onPlace = { answer.await() }
+        ticketTest(ticket()) {
+            viewModel.place()
+            viewModel.place()
+            assertFalse(form.canPlace)
+            assertFalse(state.isFinished)
+            viewModel.place()
+            assertEquals(1, orders.placed.size)
+
+            answer.complete(OrderAnswer.Accepted)
+            assertTrue(state.isFinished)
+            assertFalse(form.canPlace)
+            place()
+            assertEquals(1, orders.placed.size)
+        }
+    }
+
+    @Test
+    fun `nothing can be changed while the order is on its way, nor after that`() {
+        orders.onPlace = { answer.await() }
+        ticketTest(ticket()) {
+            viewModel.typeLots("5")
+            viewModel.place()
+            // Not even before the ticket shows that the order is on its way.
+            assertNothingChanges()
+
+            answer.complete(OrderAnswer.Accepted)
+            assertTrue(state.isFinished)
+            assertNothingChanges()
+        }
+    }
+
+    // The answers
+
+    @Test
+    fun `an unknown result finishes the ticket like an accepted order`() = ticketTest(ticket()) {
+        orders.onPlace = { OrderAnswer.Unknown }
+        place()
+
+        assertTrue(state.isFinished)
+        assertNull(form.message)
+    }
+
+    @Test
+    fun `problems that the exchange finds stay until the ticket changes`() = ticketTest(ticket()) {
+        // Another session has begun, and a second order has just taken the cash.
+        val limits = OrderProblem.OutsideLimits(Price(1_020), Price(1_500))
+        val cash = OrderProblem.NotEnoughCash(Rupiah(150), heldByOthers = Rupiah(99_949_700))
+        orders.onPlace = { OrderAnswer.Problems(persistentListOf(limits, cash)) }
+        viewModel.place()
+
+        assertFalse(state.isFinished)
+        assertEquals(listOf(limits), form.price.problems)
+        assertEquals(listOf(cash), form.lots.problems)
+        assertNull(form.amounts)
+        assertTrue(form.canEdit)
+        assertFalse(form.canPlace || form.canUsePercent)
+
+        // The same number again is no change.
+        viewModel.typeLots("1")
+        assertEquals(listOf(cash), form.lots.problems)
+
+        viewModel.typeLots("2")
+        assertEquals(emptyList<OrderProblem>(), form.price.problems + form.lots.problems)
+        assertTrue(form.canPlace)
+    }
+
+    @Test
+    fun `the same problem is not there twice, and the numbers of now win`() =
+        ticketTest(ticket(price = 1_000)) {
+            val old = OrderProblem.NotEnoughCash(Rupiah(1), heldByOthers = Rupiah(0))
+            orders.onPlace = { OrderAnswer.Problems(persistentListOf(old)) }
+            viewModel.place()
+            assertEquals(listOf(old), form.lots.problems)
+
+            // 50,300 are left, and 1 lot costs 100,150.
+            orders.set(TestOrder(Buy, 1_000, 998))
+            assertEquals(
+                listOf(OrderProblem.NotEnoughCash(Rupiah(49_850), Rupiah(99_949_700))),
+                form.lots.problems,
+            )
+        }
+
+    @Test
+    fun `a refused order says why until the ticket changes`() = RejectReason.entries.forEach {
+        ticketTest(ticket()) {
+            orders.onPlace = { OrderAnswer.Refused(it) }
+            viewModel.typeLots("1")
+            viewModel.place()
+            assertFalse(state.isFinished)
+            assertEquals(TicketMessage.Refused(it), form.message)
+            assertTrue(form.canPlace)
+
+            viewModel.typeLots("2")
+            assertNull(form.message)
+        }
+    }
+
+    @Test
+    fun `without a connection, it says that nothing was sent until the next try`() =
+        ticketTest(ticket()) {
+            orders.onPlace = { OrderAnswer.NoConnection }
+            viewModel.place()
+            assertFalse(state.isFinished)
+            assertEquals(TicketMessage.NotSent, form.message)
+            assertTrue(form.canPlace)
+
+            orders.onPlace = { answer.await() }
+            viewModel.place()
+            assertNull(form.message)
+        }
+
+    // The id decides whether the exchange can take a second try for a new order.
+
+    @Test
+    fun `the id stays the same as long as nothing was stored`() = ticketTest(ticket()) {
+        val cash = OrderProblem.NotEnoughCash(Rupiah(150), heldByOthers = Rupiah(0))
+        orders.onPlace = { OrderAnswer.Problems(persistentListOf(cash)) }
+        place()
+        orders.onPlace = { OrderAnswer.NoConnection }
+        viewModel.typeLots("2")
+        place()
+        place()
+
+        assertEquals(3, ids().size)
+        assertEquals(1, ids().toSet().size)
+    }
+
+    @Test
+    fun `after a refusal, the next try is a new order`() = ticketTest(ticket()) {
+        orders.onPlace = { OrderAnswer.Refused(RejectReason.OutsideLimits) }
+        place()
+        place()
+
+        assertEquals(2, ids().toSet().size)
+    }
+
+    // After the process was killed
+
+    @Test
+    fun `a half-filled ticket comes back`() {
+        ticketTest(ticket(Buy, price = 1_000)) {
+            viewModel.setSide(Sell)
+            viewModel.typePrice("1.0")
+            viewModel.typeLots("25")
+        }
+
+        // The app opens the ticket with the same side and price as the first time.
+        ticketTest(restoredTicket(Buy, price = 1_000)) {
+            assertEquals(Sell, form.side)
+            assertEquals("10" to "25", form.price.digits to form.lots.digits)
+        }
+    }
+
+    @Test
+    fun `a cleared field stays cleared`() {
+        ticketTest(ticket(price = null)) {
+            assertEquals("1000", form.price.digits)
+            viewModel.typePrice("")
+            viewModel.typeLots("")
+        }
+
+        ticketTest(restoredTicket(price = null)) {
+            assertEquals("" to "", form.price.digits to form.lots.digits)
+        }
+    }
+
+    @Test
+    fun `the start price stays the one of the first time`() {
+        ticketTest(ticket(price = null)) { assertEquals("1000", form.price.digits) }
+        market.setPrice(1_010)
+
+        ticketTest(restoredTicket(price = null)) { assertEquals("1000", form.price.digits) }
+    }
+
+    @Test
+    fun `a ticket that has never had a price still gets one`() {
+        val loading = market()
+        ticketTest(ticket(price = null, market = loading)) {
+            assertEquals(TicketContent.Loading, state.content)
+        }
+
+        ticketTest(restoredTicket(price = null)) { assertEquals("1000", form.price.digits) }
+    }
+
+    @Test
+    fun `the id comes back, also a new one after a refusal`() {
+        orders.onPlace = { OrderAnswer.NoConnection }
+        ticketTest(ticket()) {
+            place()
+        }
+        ticketTest(restoredTicket()) {
+            place()
+            orders.onPlace = { OrderAnswer.Refused(RejectReason.OutsideLimits) }
+            place()
+        }
+        ticketTest(restoredTicket()) {
+            place()
+        }
+
+        val (first, second, third, fourth) = ids()
+        assertEquals(listOf(first, first), listOf(second, third))
+        assertNotEquals(first, fourth)
+    }
+
+    @Test
+    fun `an order that was sent before the process was killed finishes the ticket`() {
+        listOf(OrderState.Sending, OrderState.Open, OrderState.Cancelled).forEach { stored ->
+            sendAndKill()
+
+            orders.set(TestOrder(Buy, 1_000, 1, state = stored, id = ids().last()))
+            ticketTest(restoredTicket()) {
+                assertTrue("$stored", state.isFinished)
+                viewModel.typeLots("9")
+                place()
+            }
+            assertEquals("$stored", 1, ids().count { it == ids().last() })
+        }
+    }
+
+    @Test
+    fun `without a quote, the order from before is found as well`() {
+        sendAndKill()
+        orders.set(TestOrder(Buy, 1_000, 1, state = OrderState.Sending, id = ids().last()))
+        val loading = market()
+        ticketTest(restoredTicket(market = loading)) { assertTrue(state.isFinished) }
+
+        loading.downSince.value = Instant.fromEpochSeconds(0)
+        ticketTest(restoredTicket(market = loading)) { assertTrue(state.isFinished) }
+    }
+
+    // As when only the screen was destroyed: the request goes on and stores the order a bit later.
+    @Test
+    fun `an order from before that is stored only now finishes the ticket too`() {
+        sendAndKill()
+        ticketTest(restoredTicket()) {
+            assertFalse(state.isFinished)
+
+            orders.set(TestOrder(Buy, 1_000, 1, state = OrderState.Sending, id = ids().last()))
+            assertTrue(state.isFinished)
+        }
+    }
+
+    @Test
+    fun `an order from before that was refused is like a refusal`() {
+        sendAndKill()
+        val id = ids().last()
+        val reason = RejectReason.NeverReceived
+        orders.set(
+            TestOrder(Buy, 1_000, 1, state = OrderState.Rejected, id = id, reason = reason),
+        )
+        orders.onPlace = { OrderAnswer.Accepted }
+
+        ticketTest(restoredTicket()) {
+            assertFalse(state.isFinished)
+            assertEquals(TicketMessage.Refused(reason), form.message)
+
+            viewModel.place()
+            assertTrue(state.isFinished)
+        }
+        assertEquals(2, ids().size)
+        assertNotEquals(id, ids().last())
+    }
+
+    @Test
+    fun `the orders of others do not finish the ticket`() {
+        orders.set(TestOrder(Buy, 1_000, 1, state = OrderState.Sending))
+        ticketTest(ticket()) { assertFalse(state.isFinished) }
+    }
+
+    // The repository stores the order before it asks the exchange, so the order is there first.
+    @Test
+    fun `the own order does not finish the ticket before its answer`() {
+        orders.onPlace = { answer.await() }
+        ticketTest(ticket()) {
+            place()
+            orders.set(TestOrder(Buy, 1_000, 1, state = OrderState.Sending, id = ids().last()))
+            assertFalse(state.isFinished)
+
+            answer.complete(OrderAnswer.Refused(RejectReason.OutsideLimits))
+            assertFalse(state.isFinished)
+            assertEquals(TicketMessage.Refused(RejectReason.OutsideLimits), form.message)
+        }
+    }
+
+    @Test
+    fun `the ticket keeps what it shows until it is finished, and then too`() = runTest {
+        orders.onPlace = { answer.await() }
+        val ticket = ticket()
+        ticket.uiState.test {
+            assertEquals(TicketUiState(TicketContent.Loading, isFinished = false), awaitItem())
+            val editing = awaitItem()
+            assertFalse(editing.isFinished)
+
+            ticket.place()
+            val form = (editing.content as TicketContent.Form).copy(canEdit = false)
+            assertEquals(TicketUiState(form, isFinished = false), awaitItem())
+
+            answer.complete(OrderAnswer.Accepted)
+            assertEquals(TicketUiState(form, isFinished = true), awaitItem())
+        }
+    }
+
+    private fun ticket(
+        side: Side = Buy,
+        price: Int? = 1_000,
+        market: MarketRepository = this.market,
+    ) = TicketViewModel(BANKA.value, side, price, savedState, market, orders)
+
+    /** The ticket of a new process, from what the one before it had saved. */
+    private fun restoredTicket(
+        side: Side = Buy,
+        price: Int? = 1_000,
+        market: MarketRepository = this.market,
+    ): TicketViewModel {
+        savedState = savedState.restored()
+        return ticket(side, price, market)
+    }
+
+    /** The user taps, and the process ends before an answer comes. */
+    private fun sendAndKill() {
+        savedState = SavedStateHandle()
+        orders.onPlace = { answer.await() }
+        ticketTest(ticket()) {
+            viewModel.place()
+            assertFalse(state.isFinished)
+        }
+    }
+
+    private fun ids() = orders.placed.map { it.id.value }
+
+    private fun drafts() = orders.placed.map(Placed::draft)
+
+    private fun draft(side: Side, price: Int, lots: Int) =
+        OrderDraft.New(BANKA, side, price, Lots(lots))
+
+    private fun ShownTicket.assertNothingChanges() {
+        val before = viewModel.uiState.value.content as TicketContent.Form
+        viewModel.setSide(Sell)
+        viewModel.typePrice("1010")
+        viewModel.typeLots("9")
+        Step.entries.forEach {
+            viewModel.stepPrice(it)
+            viewModel.stepLots(it)
+        }
+        viewModel.usePercent(100)
+        assertFalse(form.canEdit)
+        assertEquals(before.copy(canEdit = false), form)
+    }
+}
