@@ -7,6 +7,7 @@ import dev.lotwise.core.model.OrderState
 import dev.lotwise.core.model.Price
 import dev.lotwise.core.model.Side
 import dev.lotwise.core.model.StockCode
+import kotlin.coroutines.CoroutineContext
 import kotlin.time.Instant
 import kotlinx.coroutines.Dispatchers
 
@@ -14,9 +15,12 @@ internal val CODE = StockCode("AAAAA")
 internal val OTHER_CODE = StockCode("BBBBB")
 internal val NOON = Instant.parse("2026-12-27T12:00:00Z")
 
-/** The database of the app on real threads, in memory or in the file [name]. */
-internal fun openDatabase(name: String? = null): LotwiseDatabase =
-    lotwiseDatabase(ApplicationProvider.getApplicationContext(), name, Dispatchers.IO)
+/** The database of the app on real threads or in [queryContext], in memory or in the file [name]. */
+internal fun openDatabase(
+    name: String? = null,
+    queryContext: CoroutineContext = Dispatchers.IO,
+): LotwiseDatabase =
+    lotwiseDatabase(ApplicationProvider.getApplicationContext(), name, queryContext)
 
 internal fun orderRow(
     id: String,

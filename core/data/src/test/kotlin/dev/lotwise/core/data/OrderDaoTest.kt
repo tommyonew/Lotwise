@@ -119,23 +119,41 @@ class OrderDaoTest(@Suppress("unused") kind: String, name: String?) {
     }
 
     @Test
-    fun `a fill without its order is an error`() {
+    fun `a fill without its order and a second order with the same id are errors`() = runTest {
+        val order = orderRow("buy", OrderState.Open, lots = 1)
+        dao.insert(order)
+
         assertThrows(SQLiteConstraintException::class.java) {
             runBlocking { dao.insertFills(listOf(fillRow("nobody", 1, lots = 1, price = 1_000))) }
         }
+        assertThrows(SQLiteConstraintException::class.java) {
+            runBlocking { dao.insert(order.copy(state = OrderState.Sending)) }
+        }
+        assertEquals(OrdersAndFills(listOf(order), emptyList()), dao.read())
     }
 
     @Test
     fun `a collector sees the orders before and after a write, and nothing in between`() = runTest {
-        dao.insert(orderRow("buy", OrderState.Open, lots = 1))
+        val order = orderRow("buy", OrderState.Sending, lots = 3)
+        val partial = order.copy(state = OrderState.Partial)
+        dao.insert(order)
 
         dao.observe().map { it.toOrders().single() }.test {
-            assertEquals(OrderState.Open, awaitItem().state)
-            database.withWriteTransaction { fillCompletely("buy") }
+            assertEquals(OrderState.Sending, awaitItem().state)
 
-            val filled = awaitItem()
-            assertEquals(OrderState.Filled, filled.state)
-            assertEquals(Rupiah(99_500), filled.filledValue)
+            // The exchange accepts the order, so there is no fill.
+            dao.update(order.copy(state = OrderState.Open))
+            assertEquals(OrderState.Open, awaitItem().state)
+
+            database.withWriteTransaction {
+                dao.update(partial)
+                dao.insertFills(listOf(fillRow("buy", 1, lots = 1, price = 995)))
+            }
+            assertEquals(Lots(1), awaitItem().filledLots)
+
+            // The second fill does not change the row of the order.
+            dao.insertFills(listOf(fillRow("buy", 2, lots = 1, price = 990)))
+            assertEquals(Lots(2), awaitItem().filledLots)
             expectNoEvents()
         }
     }
@@ -146,7 +164,12 @@ class OrderDaoTest(@Suppress("unused") kind: String, name: String?) {
         ids.forEach { dao.insert(orderRow(it, OrderState.Open, lots = 1)) }
 
         val writer = launch(Dispatchers.IO) {
-            ids.forEach { database.withWriteTransaction { fillCompletely(it) } }
+            for (id in ids) {
+                database.withWriteTransaction {
+                    dao.update(orderRow(id, OrderState.Filled, lots = 1))
+                    dao.insertFills(listOf(fillRow(id, 1, lots = 1, price = 995)))
+                }
+            }
         }
         // An order that does not fit its fills makes either of them throw.
         launch(Dispatchers.IO) {
@@ -172,12 +195,6 @@ class OrderDaoTest(@Suppress("unused") kind: String, name: String?) {
             // The next round has all of the cash again.
             dao.update(dao.read().orders.last().copy(state = OrderState.Cancelled))
         }
-    }
-
-    /** Fills the only lot of an open order at 995. */
-    private suspend fun fillCompletely(id: String) {
-        dao.update(orderRow(id, OrderState.Filled, lots = 1))
-        dao.insertFills(listOf(fillRow(id, 1, lots = 1, price = 995)))
     }
 
     /** What SPEC.md §6 says about a new order. 600 lots at 1,000 cost 60,000,000 + 90,000. */

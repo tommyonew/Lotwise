@@ -1,16 +1,26 @@
 package dev.lotwise.core.data
 
+import android.content.Context
+import android.database.DatabaseUtils
+import android.database.sqlite.SQLiteDatabase
 import androidx.room3.useReaderConnection
+import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.lotwise.core.model.OrderState
 import kotlin.time.Instant
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** What the database file looks like (SPEC.md §6). */
+/** The tables of SPEC.md §6, what is stored in them, and how the database opens. */
 @RunWith(AndroidJUnit4::class)
 class LotwiseDatabaseTest {
     @Test
@@ -73,6 +83,37 @@ class LotwiseDatabaseTest {
             assertEquals(listOf(order), orders.read().orders)
             close()
         }
+    }
+
+    @Test
+    fun `a file of an unknown version is an error, and the orders in it stay`() = runTest {
+        openDatabase("test.db").run {
+            orders.insert(orderRow("id", OrderState.Open, lots = 1))
+            close()
+        }
+        val path = ApplicationProvider.getApplicationContext<Context>().getDatabasePath("test.db")
+        SQLiteDatabase.openOrCreateDatabase(path, null).use { file ->
+            file.version = 2
+            val database = openDatabase("test.db")
+            assertThrows(IllegalStateException::class.java) {
+                runBlocking { database.orders.read() }
+            }
+            database.close()
+
+            assertEquals(1L, DatabaseUtils.queryNumEntries(file, "orders"))
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `queries run in the given context, here in virtual time`() = runTest {
+        val database = openDatabase(queryContext = StandardTestDispatcher(testScheduler))
+        val reading = launch { database.orders.read() }
+
+        // It waits for no other thread.
+        runCurrent()
+        assertTrue(reading.isCompleted)
+        database.close()
     }
 
     @Test
