@@ -31,7 +31,10 @@ import org.robolectric.annotation.Config
 @RunWith(AndroidJUnit4::class)
 @Config(qualifiers = "w360dp-h400dp-notnight-xhdpi")
 class StockChangeTest {
-    @get:Rule
+    @get:Rule(order = 0)
+    val timeZone = PhoneTimeZone()
+
+    @get:Rule(order = 1)
     val compose = createComposeRule()
 
     private val market = market()
@@ -77,6 +80,25 @@ class StockChangeTest {
             compose.onNodeWithText("Rp64").assertIsDisplayed()
             assertFalse("Frame $it", isFlashing())
         }
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h1000dp")
+    fun `the time zone is that of the phone when the stock is opened`() {
+        market.setStock(BANKA, trades = trades(1..1))
+        market.setStock(CACAO)
+        show()
+        repeat(10) { advanceFrame() }
+        compose.onNodeWithText("10:32:01").assertIsDisplayed()
+
+        code = CACAO
+        repeat(10) { advanceFrame() }
+        // Two hours east of Jakarta.
+        timeZone.set("Asia/Jayapura")
+        code = BANKA
+        repeat(10) { advanceFrame() }
+
+        compose.onNodeWithText("12:32:01").assertIsDisplayed()
     }
 
     /** Shows the stock with the [code], and stops the clock. */

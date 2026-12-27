@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
@@ -69,14 +71,16 @@ fun StockScreen(
     }
 }
 
+/** The [listState] is where the user has scrolled to. */
 @Composable
-private fun StockContent(
+internal fun StockContent(
     state: StockUiState,
     onPriceClick: (Price) -> Unit,
     onBuy: () -> Unit,
     onSell: () -> Unit,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
+    listState: LazyListState = rememberLazyListState(),
 ) {
     when (state) {
         StockUiState.Loading -> LoadingState(modifier.padding(contentPadding))

@@ -5,6 +5,7 @@ import dev.lotwise.core.model.Lots
 import dev.lotwise.core.model.Price
 import dev.lotwise.core.model.StockCode
 import dev.lotwise.core.ui.PriceChange
+import kotlin.time.Instant
 import kotlinx.collections.immutable.ImmutableList
 
 // The screen has its own types, because Compose does not know that those of :core:data never change.
@@ -17,7 +18,9 @@ internal sealed interface StockUiState {
     /** The link is down, and there has not been a price yet. */
     data object NoConnection : StockUiState
 
-    data class Loaded(val header: StockHeader, val book: OrderBook) : StockUiState
+    data class Loaded(val header: StockHeader, val book: OrderBook) : StockUiState {
+        val trades: ImmutableList<Trade> get() = TODO("S23")
+    }
 }
 
 /** The last price and the previous close are in [change]. */
@@ -42,3 +45,6 @@ internal data class OrderBook(
 }
 
 internal data class BookLevel(val price: Price, val lots: Lots)
+
+/** A trade of the market. Two of them can have the same time, but never the same [number]. */
+internal data class Trade(val number: Long, val price: Price, val lots: Lots, val at: Instant)

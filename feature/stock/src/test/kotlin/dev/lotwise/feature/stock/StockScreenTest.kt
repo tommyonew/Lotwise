@@ -20,7 +20,6 @@ import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
@@ -32,8 +31,10 @@ import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.lotwise.core.data.FakeMarketRepository
 import dev.lotwise.core.data.StockQuote
+import dev.lotwise.core.data.StockTrade
 import dev.lotwise.core.data.stockInfo
 import dev.lotwise.core.data.stockQuote
+import dev.lotwise.core.model.Lots
 import dev.lotwise.core.model.Price
 import dev.lotwise.core.model.Rupiah
 import kotlin.time.Instant
@@ -48,7 +49,10 @@ import org.robolectric.annotation.Config
 @RunWith(AndroidJUnit4::class)
 @Config(qualifiers = "w360dp-h800dp-xhdpi")
 class StockScreenTest {
-    @get:Rule
+    @get:Rule(order = 0)
+    val timeZone = PhoneTimeZone()
+
+    @get:Rule(order = 1)
     val compose = createComposeRule()
 
     private val market = market()
@@ -130,7 +134,7 @@ class StockScreenTest {
     @Test
     @Config(qualifiers = "w360dp-h400dp")
     fun `the content scrolls behind the bar above it, and its end stops above the buttons`() {
-        market.setStock(BANKA, bids = levels(1_000 to 1, 995 to 2, 990 to 3, 985 to 4, 980 to 5))
+        market.setStock(BANKA, trades = trades(1..20))
         compose.showStock(market, contentPadding = PaddingValues(top = 50.dp, bottom = 80.dp))
 
         val title = compose.onNodeWithText("BANKA").getBoundsInRoot().top
@@ -142,13 +146,12 @@ class StockScreenTest {
         // Right above the order book, which is now at the top of the free space.
         compose.onNodeWithText("Low").assertIsDisplayed()
 
-        repeat(3) { list.performTouchInput { swipeUp() } }
+        repeat(5) { list.performTouchInput { swipeUp() } }
         assertButtonsEndAt(320.dp)
-        val lastLevel =
-            compose.onNodeWithContentDescription("Bid, 980 rupiah, 5 lots").getBoundsInRoot()
-        assertEquals("$lastLevel", 48.dp, lastLevel.bottom - lastLevel.top)
-        val gap = bounds("Buy").top - lastLevel.bottom
-        assertTrue("$gap", gap in 0.dp..40.dp)
+        // The oldest trade is whole, above the bar with the buttons.
+        compose.onNodeWithText("10:32:01", useUnmergedTree = true).assertIsWhole()
+        val gap = bounds("Buy").top - bounds("10:32:01").bottom
+        assertTrue("$gap", gap in 16.dp..40.dp)
     }
 
     @Test
@@ -218,6 +221,10 @@ class StockScreenTest {
             quote = stockQuote(24_600, reference = 22_000),
             bids = levels(24_600 to 45_678, 24_575 to 1),
             offers = levels(24_625 to 123_456),
+            trades = listOf(
+                StockTrade(2, Price(24_575), Lots(234_567), TRADING_TIME),
+                StockTrade(1, Price(24_550), Lots(1), TRADING_TIME),
+            ),
         )
         compose.showStock(market)
 
@@ -234,6 +241,7 @@ class StockScreenTest {
         val expected = setOf(
             name, "Rp24.600", "▲ +11,82%", "Previous close", "26.400", "18.700",
             "24.600", "45.678", "24.625", "123.456", "Buy", "Sell",
+            "Latest trades", "Time", "Price", "10:32:00", "24.550", "234.567",
         )
         assertEquals(emptySet<String>(), expected - shown.toSet())
     }
