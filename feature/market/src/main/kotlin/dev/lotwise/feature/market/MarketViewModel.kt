@@ -17,7 +17,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -39,10 +38,16 @@ class MarketViewModel @Inject constructor(
         ),
     )
 
+    /**
+     * It is null until it is known for the first time, so that a lost connection can be shown before
+     * that. When the user comes back to the list, the last one is there at once.
+     */
+    private val watchlist = repository.watchlist
+        .stateIn<Set<StockCode>?>(viewModelScope, SharingStarted.WhileSubscribed(), null)
+
     internal val uiState: StateFlow<MarketUiState> = combine(
         repository.quotes,
-        // Without a price, a lost connection is shown before the watchlist is there.
-        repository.watchlist.onStart<Set<StockCode>?> { emit(null) },
+        watchlist,
         view,
         ::toUiState,
     ).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MarketUiState.Loading)
