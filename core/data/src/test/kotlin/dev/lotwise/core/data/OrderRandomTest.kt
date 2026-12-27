@@ -135,6 +135,8 @@ class OrderRandomTest {
             assertEquals(Rupiah(100_000_000) + account.realisedProfit, account.cash + bases)
 
             val stored = app.database.orders.read()
+            // The profit depends on it. An event that nobody heard brings its fill later.
+            if (!leavesTheApp) assertEquals(stored.fills.sortedBy { it.at }, stored.fills)
             for (id in stored.orders.map { it.clientOrderId.value } - settled) {
                 val remote = checkNotNull(app.remote(id)).known()
                 val known = stored.known(id)

@@ -28,6 +28,7 @@ import dev.lotwise.core.exchange.SubmitResult
 import dev.lotwise.core.model.ClientOrderId
 import dev.lotwise.core.model.Lots
 import dev.lotwise.core.model.OrderProblem.NotEnoughCash
+import dev.lotwise.core.model.OrderProblem.OutsideLimits
 import dev.lotwise.core.model.OrderState
 import dev.lotwise.core.model.Price
 import dev.lotwise.core.model.Rupiah
@@ -139,6 +140,29 @@ class OrderTimingTest {
     }
 
     @Test
+    fun `a request whose caller is gone still holds up events and other requests`() =
+        runTest(dispatcher) {
+            val repository = start()
+            repository.place(A, buy(1_000, 10))
+            val answer = exchange.holdAnswer()
+            val caller = launch { repository.amend(A, 1_000, Lots(20)) }
+            runCurrent()
+            caller.cancel()
+
+            exchange.tell(remote(A, OrderState.Partial, 1_000, 20, fill(1, 1_000, 15)))
+            val placed = async { repository.place(B, buy(1_000, 1)) }
+            runCurrent()
+            assertFalse(placed.isCompleted)
+            assertEquals(listOf(A, A), exchange.requests)
+            assertEquals(Lots(10), repository.now().order("a").order.remainingLots)
+
+            answer.complete(SubmitResult.Accepted)
+            assertEquals(Accepted, placed.await())
+            val order = repository.now().order("a").order
+            assertEquals(Lots(15) to Lots(20), order.filledLots to order.lots)
+        }
+
+    @Test
     fun `after an amend with a lost reply nothing is spent until its result is known`() =
         runTest(dispatcher) {
             val repository = start()
@@ -199,6 +223,32 @@ class OrderTimingTest {
             assertEquals(NoConnection, repository.place(B, buy(995, 900)))
             assertEquals(NoConnection, repository.amend(A, 995, Lots(900)))
             assertEquals(requests, exchange.requests)
+        }
+
+    @Test
+    fun `a fill from after an amend is not stored when the reply gets lost right behind it`() =
+        runTest(dispatcher) {
+            // The amend changes only the lots, or only the price of 10 lots at 1,000. The 15 lots of
+            // the first case would not even fit what is stored.
+            for ((price, lots, filled) in listOf(Triple(1_000, 20, 15), Triple(1_005, 10, 5))) {
+                val database = openDatabase(queryContext = dispatcher)
+                val exchange = ScriptedExchange(clock)
+                val repository = start(database, exchange = exchange)
+                repository.place(A, buy(1_000, 10))
+                val before = repository.now()
+                val answer = exchange.holdAnswer()
+                val amended = async { repository.amend(A, price, Lots(lots)) }
+                runCurrent()
+
+                val fill = fill(1, price, filled)
+                exchange.tell(remote(A, OrderState.Partial, price, lots, fill))
+                runCurrent()
+                answer.completeExceptionally(LinkDown())
+
+                assertEquals(Unknown, amended.await())
+                assertEquals(before, repository.now())
+                database.close()
+            }
         }
 
     @Test
@@ -292,6 +342,37 @@ class OrderTimingTest {
     }
 
     @Test
+    fun `the fills of several orders keep the order in which they happened`() =
+        runTest(dispatcher) {
+            val repository = start()
+            // 10 lots at 1,000 cost 1,001,500.
+            repository.place(orderId("own"), buy(1_000, 10))
+            val own = remote(orderId("own"), OrderState.Filled, 1_000, 10, fill(1, 1_000, 10))
+            exchange.tell(own)
+            repository.now()
+            repository.place(A, buy(1_100, 10))
+            repository.place(B, sell(1_100, 10))
+
+            // Half of the buy fills, then the sell, then the other half. All three events wait for
+            // the end of a request.
+            val answer = exchange.holdAnswer()
+            val placed = async { repository.place(orderId("c"), buy(1_000, 1)) }
+            runCurrent()
+            val halves = arrayOf(fill(1, 1_100, 5), fill(2, 1_100, 5))
+            val sold = remote(B, OrderState.Filled, 1_100, 10, fill(1, 1_100, 10))
+            exchange.tell(remote(A, OrderState.Partial, 1_100, 10, halves[0]))
+            exchange.tell(sold.copy(side = Side.Sell))
+            exchange.tell(remote(A, OrderState.Filled, 1_100, 10, *halves))
+            runCurrent()
+            answer.complete(SubmitResult.Accepted)
+            placed.await()
+
+            // The first half costs 550,825, so 15 lots have a basis of 1,552,325. The sell removes
+            // 10 of them for 1,034,883 (.33) and brings in 1,097,250.
+            assertEquals(Rupiah(62_367), repository.now().account.realisedProfit)
+        }
+
+    @Test
     fun `an event is stored at once, so nobody reads an order that does not fit its fills`() =
         runTest(dispatcher) {
             // On real threads, because in virtual time nobody can come between two writes.
@@ -310,6 +391,19 @@ class OrderTimingTest {
             }
             database.close()
         }
+
+    @Test
+    fun `the limits come from the reference and not from the last price`() = runTest(dispatcher) {
+        // From the reference of 1,000 they are 850 and 1,250. From 1,100 they would be 935 and
+        // 1,375, so 900 is only inside the right ones, and 1,300 only inside the wrong ones.
+        val repository = start(lastPrice = 1_100)
+        val problems = Problems(persistentListOf(OutsideLimits(Price(850), Price(1_250))))
+
+        assertEquals(problems, repository.place(A, buy(1_300, 10)))
+        assertEquals(Accepted, repository.place(A, buy(900, 10)))
+        assertEquals(problems, repository.amend(A, 1_300, Lots(10)))
+        assertEquals(Accepted, repository.amend(A, 895, Lots(10)))
+    }
 
     @Test
     fun `a refused order is stored with its reason, and a refused amend changes nothing`() =
@@ -464,8 +558,10 @@ class OrderTimingTest {
     /** The app is visible, and the exchange has told the reference of [CODE], which is 1,000. */
     private suspend fun TestScope.start(
         database: LotwiseDatabase = this@OrderTimingTest.database,
+        exchange: ScriptedExchange = this@OrderTimingTest.exchange,
         threads: CoroutineContext = dispatcher,
         computation: CoroutineDispatcher = dispatcher,
+        lastPrice: Int = 1_000,
     ): OrderRepository {
         // As in the app, a request that throws does not end the others.
         val scope = backgroundScope + SupervisorJob(backgroundScope.coroutineContext.job) + threads
@@ -474,7 +570,7 @@ class OrderTimingTest {
             DefaultOrderRepository(connection, exchange, database, clock, scope, computation)
         backgroundScope.launch { repository.applyOrderEvents() }
         runCurrent()
-        val quote = Price(1_000).let { Quote(it, it, it, it, it, Rupiah(0)) }
+        val quote = Price(lastPrice).let { Quote(it, Price(1_000), it, it, it, Rupiah(0)) }
         val stock = StockSnapshot(quote, OrderBook(emptyList(), emptyList()), emptyList())
         exchange.events.send(Snapshot(1, sessionId = 7, mapOf(CODE to stock)))
         connection.updates.first()
