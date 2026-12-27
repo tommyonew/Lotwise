@@ -34,13 +34,13 @@ internal fun MarketState?.after(event: MarketEvent): MarketState {
 
         is QuoteChanged -> {
             val quote = event.quote.toStockQuote()
-            with(event.code) { it.copy(quote = quote) }
+            withStock(event.code) { it.copy(quote = quote) }
                 .copy(quotes = quotes.putting(event.code, quote))
         }
 
-        is BookChanged -> with(event.code) { it.copy(book = event.book.toStockBook()) }
+        is BookChanged -> withStock(event.code) { it.copy(book = event.book.toStockBook()) }
 
-        is Traded -> with(event.code) { it.copy(trades = it.trades.after(event.trade)) }
+        is Traded -> withStock(event.code) { it.copy(trades = it.trades.after(event.trade)) }
     }
 }
 
@@ -52,15 +52,11 @@ private fun Snapshot.toState(before: MarketState?): MarketState {
             trades = stock.trades.numberedAfter(before?.stocks?.get(code)?.trades?.firstOrNull()),
         )
     }
-    return MarketState(
-        details.mapValues {
-            it.value.quote
-        }.toPersistentMap(),
-        details.toPersistentMap(),
-    )
+    val quotes = details.mapValues { it.value.quote }
+    return MarketState(quotes.toPersistentMap(), details.toPersistentMap())
 }
 
-private inline fun MarketState.with(
+private inline fun MarketState.withStock(
     code: StockCode,
     change: (StockDetails) -> StockDetails,
 ): MarketState = copy(stocks = stocks.putting(code, change(stocks.getValue(code))))
