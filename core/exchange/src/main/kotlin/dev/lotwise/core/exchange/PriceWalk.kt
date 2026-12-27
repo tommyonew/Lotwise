@@ -73,7 +73,10 @@ internal class PriceWalk(
          */
         const val LEAN = 700L
 
-        /** A prime above the number of all codes, 26^5, so that no two pairs share a number. */
+        /**
+         * A prime above the number of all codes, 26^5. So a stock never gets the number that another
+         * stock has with a neighbouring seed.
+         */
         const val MORE_THAN_ALL_CODES = 11_881_379L
 
         /** Every stock has its own generator, so that adding one does not change the others. */
