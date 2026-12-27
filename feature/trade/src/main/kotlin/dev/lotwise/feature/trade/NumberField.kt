@@ -58,6 +58,7 @@ private const val MIN_FIELD_WIDTH = 5
  * large for that, the buttons are below it. What is wrong with the number comes last.
  *
  * [onType] and [onStep] return the digits that the ticket has after it, and the [field] shows them.
+ * The problems of an order that [isAmend] have other texts than those of a new one.
  */
 @Composable
 internal fun NumberField(
@@ -70,11 +71,12 @@ internal fun NumberField(
     imeAction: ImeAction,
     onType: (String) -> String,
     onStep: (Step) -> String,
+    isAmend: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val spacing = LotwiseTheme.spacing
     val digits = @Composable { fieldModifier: Modifier ->
-        DigitsField(field, input, canEdit, label, imeAction, onType, fieldModifier)
+        DigitsField(field, input, canEdit, label, imeAction, onType, isAmend, fieldModifier)
     }
     val down = @Composable { buttonModifier: Modifier ->
         val isEnabled = canEdit && input.canStepDown
@@ -111,14 +113,16 @@ internal fun NumberField(
                 }
             }
         }
-        ProblemList(input.problems)
+        ProblemList(input.problems, isAmend)
     }
 }
 
-/** Shows the [digits] that a button has put into the ticket. */
+/** Shows the [digits] that the ticket has now, when a button or its order has changed them. */
 internal fun TextFieldState.show(digits: String) {
-    if (text.toString() != digits) setTextAndPlaceCursorAtEnd(digits)
+    if (!has(digits)) setTextAndPlaceCursorAtEnd(digits)
 }
+
+internal fun TextFieldState.has(digits: String) = text.toString() == digits
 
 @Composable
 private fun DigitsField(
@@ -128,10 +132,11 @@ private fun DigitsField(
     label: String,
     imeAction: ImeAction,
     onType: (String) -> String,
+    isAmend: Boolean,
     modifier: Modifier,
 ) {
     val currentOnType by rememberUpdatedState(onType)
-    val problems = input.problems.map { it.text(forTalkBack = true) }.joinToString(" ")
+    val problems = input.problems.map { it.text(isAmend, forTalkBack = true) }.joinToString(" ")
     OutlinedTextField(
         state = field,
         modifier = modifier
@@ -162,6 +167,8 @@ private fun DigitsField(
  */
 private fun TextFieldBuffer.keepOnly(onType: (String) -> String) {
     val typed = asCharSequence().toString()
+    // Only the cursor has moved. The ticket can have another number by now, which comes next.
+    if (typed == originalText.toString()) return
     val kept = onType(typed)
     if (kept == typed) return
     // The cursor stays between the same two digits. They are counted from the end, because zeros in
@@ -205,16 +212,17 @@ internal fun AlertIcon(tint: Color = LocalContentColor.current) = Icon(
 
 /** What is wrong, with a sign in front, so that it does not depend on the colour. */
 @Composable
-private fun ProblemList(problems: ImmutableList<OrderProblem>) = problems.forEach { problem ->
-    Row(horizontalArrangement = Arrangement.spacedBy(LotwiseTheme.spacing.small)) {
-        val color = MaterialTheme.colorScheme.error
-        AlertIcon(tint = color)
-        Text(
-            text = problem.text(),
-            // TalkBack reads it as the error of the field.
-            modifier = Modifier.semantics { hideFromAccessibility() },
-            color = color,
-            style = MaterialTheme.typography.bodyMedium,
-        )
+private fun ProblemList(problems: ImmutableList<OrderProblem>, isAmend: Boolean) =
+    problems.forEach { problem ->
+        Row(horizontalArrangement = Arrangement.spacedBy(LotwiseTheme.spacing.small)) {
+            val color = MaterialTheme.colorScheme.error
+            AlertIcon(tint = color)
+            Text(
+                text = problem.text(isAmend),
+                // TalkBack reads it as the error of the field.
+                modifier = Modifier.semantics { hideFromAccessibility() },
+                color = color,
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
     }
-}

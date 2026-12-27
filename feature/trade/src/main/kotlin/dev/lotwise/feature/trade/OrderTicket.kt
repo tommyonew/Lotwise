@@ -3,6 +3,7 @@ package dev.lotwise.feature.trade
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -24,6 +25,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
@@ -84,6 +86,15 @@ fun OrderTicket(
     viewModel: TicketViewModel = hiltViewModel<TicketViewModel, TicketViewModel.Factory>(
         key = "${code.value} $side ${price?.value}",
     ) { it.create(code.value, side, price?.value) },
+) = TicketScreen(viewModel, onPlaced, modifier, onSideChange = viewModel::setSide)
+
+/** One of the two tickets. It calls [onDone] once, when there is nothing left to do in it. */
+@Composable
+internal fun TicketScreen(
+    viewModel: TicketEditor,
+    onDone: () -> Unit,
+    modifier: Modifier,
+    onSideChange: (Side) -> Unit = {},
 ) {
     key(viewModel) {
         val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -98,23 +109,32 @@ fun OrderTicket(
 
             is TicketContent.Form -> TicketForm(
                 form = content,
-                onSideChange = viewModel::setSide,
+                onSideChange = onSideChange,
                 onPriceType = viewModel::typePrice,
                 onPriceStep = viewModel::stepPrice,
                 onLotsType = viewModel::typeLots,
                 onLotsStep = viewModel::stepLots,
                 onPercentClick = viewModel::usePercent,
                 onPlace = viewModel::place,
+                priceNow = viewModel::priceDigits,
+                lotsNow = viewModel::lotsDigits,
                 modifier = modifier,
             )
+
+            is TicketContent.Ended ->
+                EndedOrder(content, onClose = { viewModel.reportOnce(onDone) }, modifier)
         }
         if (state.isFinished) {
-            val currentOnPlaced by rememberUpdatedState(onPlaced)
-            LaunchedEffect(Unit) { viewModel.reportOnce(currentOnPlaced) }
+            val currentOnDone by rememberUpdatedState(onDone)
+            LaunchedEffect(Unit) { viewModel.reportOnce(currentOnDone) }
         }
     }
 }
 
+/**
+ * The [priceNow] and the [lotsNow] are the digits in the ticket now. They can be newer than those of the
+ * [form], when the order of the ticket has just changed.
+ */
 @Composable
 private fun TicketForm(
     form: TicketContent.Form,
@@ -125,29 +145,28 @@ private fun TicketForm(
     onLotsStep: (Step) -> String,
     onPercentClick: (Int) -> String,
     onPlace: () -> Unit,
+    priceNow: () -> String,
+    lotsNow: () -> String,
     modifier: Modifier = Modifier,
 ) {
-    val spacing = LotwiseTheme.spacing
     val priceField = remember { TextFieldState(form.price.digits) }
     val lotsField = remember { TextFieldState(form.lots.digits) }
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .verticalScroll(rememberScrollState())
-            .wrapContentWidth()
-            .widthIn(max = MaxContentWidth)
-            .padding(spacing.medium),
-        verticalArrangement = Arrangement.spacedBy(spacing.medium),
-    ) {
-        Column(Modifier.semantics(mergeDescendants = true) { heading() }) {
-            Text(form.code.value, style = MaterialTheme.typography.titleLarge)
-            Text(
-                text = form.name,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.bodyMedium,
-            )
+
+    /** Returns whether the user has seen the numbers of now. */
+    fun showNow(): Boolean {
+        val isSeen = priceField.has(priceNow()) && lotsField.has(lotsNow())
+        priceField.show(priceNow())
+        lotsField.show(lotsNow())
+        return isSeen
+    }
+    SideEffect { showNow() }
+    TicketColumn(modifier) {
+        TicketHeader(form.code, form.name)
+        if (form.order == null) {
+            SideSwitch(form.side, form.canEdit, onSideChange)
+        } else {
+            OrderLine(form.order)
         }
-        SideSwitch(form.side, form.canEdit, onSideChange)
         NumberField(
             field = priceField,
             input = form.price,
@@ -158,6 +177,7 @@ private fun TicketForm(
             imeAction = ImeAction.Next,
             onType = onPriceType,
             onStep = onPriceStep,
+            isAmend = form.order != null,
         )
         NumberField(
             field = lotsField,
@@ -169,24 +189,61 @@ private fun TicketForm(
             imeAction = ImeAction.Done,
             onType = onLotsType,
             onStep = onLotsStep,
+            isAmend = form.order != null,
         )
         PercentButtons(enabled = form.canEdit && form.canUsePercent) { percent ->
             lotsField.show(onPercentClick(percent))
         }
-        TicketSummary(form.side, form.funds, form.amounts)
+        TicketSummary(form)
         val colors = MaterialTheme.colorScheme
         form.message?.let { Notice(it.text(), colors.errorContainer, colors.onErrorContainer) }
         // An order that is on its way or placed does not wait for the connection.
         if (form.canEdit && !form.isLinkUp) {
             Notice(
-                text = stringResource(R.string.trade_link_down),
+                text = stringResource(
+                    if (form.order == null) {
+                        R.string.trade_link_down
+                    } else {
+                        R.string.trade_change_link_down
+                    },
+                ),
                 color = colors.tertiaryContainer,
                 contentColor = colors.onTertiaryContainer,
             )
         }
-        PlaceButton(form, onPlace)
+        if (form.isUnchanged) {
+            Text(
+                text = stringResource(R.string.trade_change_something),
+                color = colors.onSurfaceVariant,
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
+        PlaceButton(form) { if (showNow()) onPlace() }
     }
 }
+
+@Composable
+internal fun TicketColumn(modifier: Modifier, content: @Composable ColumnScope.() -> Unit) = Column(
+    modifier = modifier
+        .fillMaxWidth()
+        .verticalScroll(rememberScrollState())
+        .wrapContentWidth()
+        .widthIn(max = MaxContentWidth)
+        .padding(LotwiseTheme.spacing.medium),
+    verticalArrangement = Arrangement.spacedBy(LotwiseTheme.spacing.medium),
+    content = content,
+)
+
+@Composable
+internal fun TicketHeader(code: StockCode, name: String) =
+    Column(Modifier.semantics(mergeDescendants = true) { heading() }) {
+        Text(code.value, style = MaterialTheme.typography.titleLarge)
+        Text(
+            text = name,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodyMedium,
+        )
+    }
 
 /** The chosen side has a tick, and neither is green or red, because those two mean up and down. */
 @Composable
@@ -276,7 +333,8 @@ private fun Notice(text: String, color: Color, contentColor: Color) {
 @Composable
 private fun PlaceButton(form: TicketContent.Form, onClick: () -> Unit) {
     val lots = Lots(form.lots.digits.toNumber())
-    val spoken = form.side.orderText(lots, forTalkBack = true)
+    val change = if (form.order == null) null else stringResource(R.string.trade_change_order)
+    val spoken = change ?: form.side.orderText(lots, forTalkBack = true)
     Button(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
@@ -291,7 +349,7 @@ private fun PlaceButton(form: TicketContent.Form, onClick: () -> Unit) {
         },
     ) {
         Text(
-            text = form.side.orderText(lots),
+            text = change ?: form.side.orderText(lots),
             modifier = Modifier.semantics { contentDescription = spoken },
             textAlign = TextAlign.Center,
             style = MaterialTheme.typography.titleMedium,
@@ -315,5 +373,7 @@ private fun TicketFormPreview() = LotwiseTheme {
         canEdit = true,
         message = null,
     )
-    Surface { TicketForm(form, {}, { it }, { "" }, { it }, { "" }, { "" }, {}) }
+    Surface {
+        TicketForm(form, {}, { it }, { "" }, { it }, { "" }, { "" }, {}, { "1000" }, { "10" })
+    }
 }

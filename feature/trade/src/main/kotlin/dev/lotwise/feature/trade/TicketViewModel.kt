@@ -1,7 +1,6 @@
 package dev.lotwise.feature.trade
 
 import androidx.lifecycle.SavedStateHandle
-import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
@@ -17,13 +16,10 @@ import dev.lotwise.core.data.StockDetails
 import dev.lotwise.core.model.ClientOrderId
 import dev.lotwise.core.model.Lots
 import dev.lotwise.core.model.OrderDraft
-import dev.lotwise.core.model.OrderProblem
 import dev.lotwise.core.model.Price
 import dev.lotwise.core.model.Side
 import dev.lotwise.core.model.StockCode
 import java.util.UUID
-import kotlinx.collections.immutable.ImmutableList
-import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -36,8 +32,6 @@ import kotlinx.coroutines.launch
 /**
  * The ticket for one new order. The code and the price are not a [StockCode] and a [Price], because
  * Hilt cannot pass on a value class.
- *
- * Everything here runs on the main thread, so a tap sees what the one before it has done.
  */
 @HiltViewModel(assistedFactory = TicketViewModel.Factory::class)
 class TicketViewModel @AssistedInject constructor(
@@ -47,7 +41,7 @@ class TicketViewModel @AssistedInject constructor(
     private val savedState: SavedStateHandle,
     market: MarketRepository,
     private val orders: OrderRepository,
-) : ViewModel() {
+) : TicketEditor() {
     private val stock = market.stocks.first { it.code.value == code }
 
     private val ticket = MutableStateFlow(
@@ -67,14 +61,18 @@ class TicketViewModel @AssistedInject constructor(
         ::Known,
     ).stateIn(viewModelScope, SharingStarted.WhileSubscribed(), Known(Latest(null, null), null))
 
-    internal val uiState: StateFlow<TicketUiState> =
+    override val uiState: StateFlow<TicketUiState> =
         combine(known.onEach(::forgetFoundProblems), ticket, ::toUiState).stateIn(
             viewModelScope,
             SharingStarted.WhileSubscribed(5_000),
             TicketUiState(TicketContent.Loading, isFinished = false),
         )
 
-    private var isReported = false
+    override val priceDigits get() = ticket.value.price.orEmpty()
+
+    override val lotsDigits get() = ticket.value.lots
+
+    override val numbersNow get() = numbers(known.value, ticket.value)
 
     init {
         // The system can save the ticket now and kill the app right after a tap, with nothing saved in
@@ -84,28 +82,11 @@ class TicketViewModel @AssistedInject constructor(
 
     internal fun setSide(side: Side) = edit { it.copy(side = side) }
 
-    // All that changes a number returns what the ticket has then, and the field shows that at once.
-    // If it waited for the next state, it could show another number than the one that a tap sends.
+    override fun setPrice(digits: String) = edit { it.copy(price = digits) }
 
-    internal fun typePrice(text: String) = editPrice { it.copy(price = digitsOf(text)) }
+    override fun setLots(digits: String) = edit { it.copy(lots = digits) }
 
-    internal fun typeLots(text: String) = editLots { it.copy(lots = digitsOf(text)) }
-
-    internal fun stepPrice(step: Step) = editPrice { ticket ->
-        numbers(known.value, ticket)?.priceAfter(step)?.let { ticket.copy(price = "${it.value}") }
-    }
-
-    internal fun stepLots(step: Step) = editLots { ticket ->
-        numbers(known.value, ticket)?.lotsAfter(step)?.let { ticket.copy(lots = "${it.value}") }
-    }
-
-    /** Sets the lots to this [percent] of the most that are possible. */
-    internal fun usePercent(percent: Int) = editLots { ticket ->
-        numbers(known.value, ticket)?.lotsFor(percent)?.let { ticket.copy(lots = "${it.value}") }
-    }
-
-    /** Sends the order that is in the ticket, unless one is on its way or placed already. */
-    internal fun place() {
+    override fun place() {
         val sent = ticket.value
         if (sent.progress !is Progress.Editing) return
         update(sent.copy(progress = Progress.Sending, knownAtTap = known.value))
@@ -124,32 +105,10 @@ class TicketViewModel @AssistedInject constructor(
         }
     }
 
-    /**
-     * Calls [onPlaced] the first time only. A finished ticket can be drawn again, as in a new
-     * activity, and its caller would then close something else. After a new start of the app it calls
-     * again, because the ticket is open again too.
-     */
-    internal fun reportOnce(onPlaced: () -> Unit) {
-        if (isReported) return
-        isReported = true
-        onPlaced()
-    }
-
-    private fun editPrice(change: (Ticket) -> Ticket?): String {
-        edit(change)
-        return ticket.value.price.orEmpty()
-    }
-
-    private fun editLots(change: (Ticket) -> Ticket?): String {
-        edit(change)
-        return ticket.value.lots
-    }
-
-    /** What the user does is lost while an order is on its way. A change ends all messages. */
-    private fun edit(change: (Ticket) -> Ticket?) {
+    private fun edit(change: (Ticket) -> Ticket) {
         val now = ticket.value
         if (now.progress !is Progress.Editing) return
-        val next = change(now) ?: return
+        val next = change(now)
         if (next != now) update(next.copy(progress = Progress.Editing()))
     }
 
@@ -166,16 +125,9 @@ class TicketViewModel @AssistedInject constructor(
         id = idAfter(id),
     )
 
-    /**
-     * An answered problem that the ticket now finds itself is no longer needed, because the ticket also
-     * sees when it is solved. The old answer would come back then.
-     */
     private fun forgetFoundProblems(known: Known) {
-        val progress = ticket.value.progress as? Progress.Editing ?: return
-        val left = numbers(known, ticket.value)?.onlyAnswered ?: return
-        if (left != progress.problems) {
-            update(ticket.value.copy(progress = progress.copy(problems = left)))
-        }
+        val now = ticket.value
+        update(now.copy(progress = now.progress.withoutFound(numbers(known, now))))
     }
 
     private fun update(ticket: Ticket) {
@@ -216,46 +168,19 @@ class TicketViewModel @AssistedInject constructor(
         val numbers = numbers(ticket.knownAtTap ?: known, ticket)
         return TicketUiState(
             content = when {
-                numbers != null -> form(ticket, numbers, isLinkUp)
+                numbers != null -> numbers.toForm(
+                    name = this.stock.name,
+                    price = ticket.price.orEmpty(),
+                    lots = ticket.lots,
+                    progress = ticket.progress,
+                    isLinkUp = isLinkUp,
+                )
+
                 stock == null && !isLinkUp -> TicketContent.NoConnection
+
                 else -> TicketContent.Loading
             },
             isFinished = ticket.progress == Progress.Finished,
-        )
-    }
-
-    private fun form(
-        ticket: Ticket,
-        numbers: TicketNumbers,
-        isLinkUp: Boolean,
-    ): TicketContent.Form {
-        val canEdit = ticket.progress is Progress.Editing
-
-        // An order that is found after a new start is in the account, and would be its own problem.
-        fun shown(problems: ImmutableList<OrderProblem>) =
-            if (canEdit) problems else persistentListOf()
-        return TicketContent.Form(
-            code = stock.code,
-            name = stock.name,
-            side = ticket.side,
-            price = NumberInput(
-                digits = ticket.price.orEmpty(),
-                problems = shown(numbers.priceProblems),
-                canStepDown = numbers.priceAfter(Step.Down) != null,
-                canStepUp = numbers.priceAfter(Step.Up) != null,
-            ),
-            lots = NumberInput(
-                digits = ticket.lots,
-                problems = shown(numbers.lotsProblems),
-                canStepDown = numbers.lotsAfter(Step.Down) != null,
-                canStepUp = numbers.lotsAfter(Step.Up) != null,
-            ),
-            canUsePercent = numbers.lotsFor(percent = 100) != null,
-            amounts = numbers.amounts,
-            funds = numbers.funds,
-            isLinkUp = isLinkUp,
-            canEdit = canEdit,
-            message = (ticket.progress as? Progress.Editing)?.message,
         )
     }
 
@@ -264,7 +189,7 @@ class TicketViewModel @AssistedInject constructor(
         val quote = known.latest.value?.quote
         val account = known.now?.account
         if (quote == null || account == null || ticket.price == null) return null
-        val answered = (ticket.progress as? Progress.Editing)?.problems.orEmpty()
+        val answered = ticket.progress.answered
         return TicketNumbers(draft(ticket), ticket.price.isNotEmpty(), quote, account, answered)
     }
 
@@ -303,18 +228,6 @@ private data class Ticket(
     val progress: Progress = Progress.Editing(),
     val knownAtTap: Known? = null,
 )
-
-private sealed interface Progress {
-    /** The [problems] and the [message] are from the last try. */
-    data class Editing(
-        val problems: List<OrderProblem> = emptyList(),
-        val message: TicketMessage? = null,
-    ) : Progress
-
-    data object Sending : Progress
-
-    data object Finished : Progress
-}
 
 private fun newId() = UUID.randomUUID().toString()
 

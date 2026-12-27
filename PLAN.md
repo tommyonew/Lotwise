@@ -125,7 +125,7 @@ How to read a slice:
 - [x] **S25 [agent] [money] Order ticket.** After: S17, S19, S19a. Owns: `:feature:trade`. Spec: §7 Ticket, §4.5.
   - Test first: value, fee and total of the §4.3 example, the 25 / 50 / 75 / 100% buttons, step buttons that cross a band edge, a problem shown under its field, and two quick taps that place one order.
   - Done when: they pass for buy and sell, and a half-filled ticket survives a recreated screen.
-- [ ] **S26 [agent] Orders.** After: S18, S25. Owns: `:feature:trade`. Spec: §7 Orders.
+- [x] **S26 [agent] Orders.** After: S18, S25. Owns: `:feature:trade`. Spec: §7 Orders.
   - Test first: Open and History tabs, cancel with a confirmation, amend that opens the ticket filled in, and the text "Checking with the exchange" for an unknown result.
   - Done when: they pass, and a partly filled order shows filled and total lots.
 - [ ] **S27 [agent] Portfolio.** After: S18, S19, S19a. Owns: `:feature:portfolio`. Spec: §7 Portfolio, §5.5.
