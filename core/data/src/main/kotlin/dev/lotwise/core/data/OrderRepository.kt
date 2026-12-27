@@ -38,7 +38,10 @@ sealed interface OrderAnswer {
         ToPlace,
         ToAmend
 
-    /** The exchange refused it. A new order is now a rejected one with this [reason]. */
+    /**
+     * The exchange refused it. A new order is now a rejected one with this [reason]. After an amend,
+     * the order is as it was before.
+     */
     data class Refused(val reason: RejectReason) :
         ToPlace,
         ToAmend
@@ -69,7 +72,10 @@ sealed interface OrderAnswer {
  * after the other, so two of them can never spend the same cash or the same lots.
  */
 interface OrderRepository {
-    /** Brings the state of now, and a new one after every change. */
+    /**
+     * Brings the state of now, and a new one after every change. The work for it is not done where
+     * the collector runs, which can be the main thread.
+     */
     val ordersAndAccount: Flow<OrdersAndAccount>
 
     /**

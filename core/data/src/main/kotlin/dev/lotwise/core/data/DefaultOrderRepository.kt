@@ -61,9 +61,9 @@ internal class DefaultOrderRepository(
     private val lock = Mutex()
 
     /**
-     * The orders with an amend whose reply got lost. Their price and lots are not known, and they can
-     * hold more than what is stored. It is used only inside the [lock]. It does not have to survive
-     * the process, because the exchange does not either.
+     * The orders with an amend whose reply got lost. Their price and lots are not known, and they
+     * can hold more than what is stored. It is used only inside the [lock]. It does not have to
+     * survive the process, because the exchange does not either.
      */
     private val unclear = mutableSetOf<ClientOrderId>()
 
@@ -72,12 +72,15 @@ internal class DefaultOrderRepository(
 
     override suspend fun place(id: ClientOrderId, draft: OrderDraft.New): OrderAnswer.ToPlace =
         request {
-            // Not one transaction for both, because it must not wait for the exchange.
-            database.withWriteTransaction { store(id, draft) } ?: submit(id, draft)
+            // The transaction ends before the exchange is asked, because it must not wait for it.
+            database.withWriteTransaction { checkAndInsert(id, draft) } ?: submit(id, draft)
         }
 
     /** Stores a new order as on its way. If it must not be sent, returns the answer instead. */
-    private suspend fun store(id: ClientOrderId, draft: OrderDraft.New): OrderAnswer.ToPlace? {
+    private suspend fun checkAndInsert(
+        id: ClientOrderId,
+        draft: OrderDraft.New,
+    ): OrderAnswer.ToPlace? {
         dao.find(id)?.let { return it.firstAnswer() }
         val market = knownMarket() ?: return NoConnection
         val problems = checkOrder(draft, dao.read().toAccount(), market.limitsOf(draft.code))
@@ -138,7 +141,7 @@ internal class DefaultOrderRepository(
             }
             when (result) {
                 SubmitResult.Accepted -> {
-                    // Not before the answer, because until then a fill at the old price can still come.
+                    // Not before the answer: until then a fill at the old price can still come.
                     dao.setPriceAndLots(id, Price(price), lots)
                     Accepted
                 }
@@ -168,12 +171,12 @@ internal class DefaultOrderRepository(
     override suspend fun applyOrderEvents() {
         connection.updates.collect { update ->
             val event = (update as? Event)?.event
-            if (event is OrderChanged) lock.withLock { store(event.order) }
+            if (event is OrderChanged) lock.withLock { apply(event.order) }
         }
     }
 
-    /** Stores what an event says. It can be older than what is stored, but it has all fills so far. */
-    private suspend fun store(remote: RemoteOrder) {
+    /** Stores what an event says. It has all fills so far, but it can be older than the rows. */
+    private suspend fun apply(remote: RemoteOrder) {
         val id = remote.clientOrderId
         // The fills may not fit the price and the lots that are stored.
         if (id in unclear) return
