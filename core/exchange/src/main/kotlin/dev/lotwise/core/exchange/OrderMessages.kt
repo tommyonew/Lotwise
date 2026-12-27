@@ -27,7 +27,10 @@ sealed interface SubmitResult {
     data class Refused(val reason: RefusalReason) : SubmitResult
 }
 
-/** Why the exchange refused a request. */
+/**
+ * Why the exchange refused a request. It does not know the cash and the lots of the user, so the app
+ * has to check those (SPEC.md §4.5).
+ */
 enum class RefusalReason {
     /** The exchange has no stock with this code. */
     UnknownStock,

@@ -1,5 +1,6 @@
 package dev.lotwise.core.exchange
 
+import dev.lotwise.core.model.DailyLimits
 import dev.lotwise.core.model.Lots
 import dev.lotwise.core.model.Price
 import dev.lotwise.core.model.times
@@ -17,7 +18,7 @@ internal class StockMarket(
     private val stock: Stock,
     reference: Price = stock.startPrice,
     price: Price = reference,
-) {
+) : TradedStock {
     private val walk = PriceWalk(seed, stock, reference, price)
 
     // A generator of its own, so that the prices do not depend on the lots in the book. Its seed is a
@@ -27,7 +28,9 @@ internal class StockMarket(
     /** Whether the last price is the best bid. If not, it is the best offer. */
     private var isAtBid = true
 
-    var book: OrderBook = OrderBook(emptyList(), emptyList())
+    override val limits: DailyLimits get() = walk.limits
+
+    override var book: OrderBook = OrderBook(emptyList(), emptyList())
         private set
 
     init {
@@ -71,11 +74,8 @@ internal class StockMarket(
         return trade
     }
 
-    /**
-     * Takes the lots of a [trade] from the best bid or the best offer. Throws when they are not
-     * there. An empty level is missing until the next step fills the book up.
-     */
-    fun take(trade: Trade) {
+    /** As in [TradedStock]. An empty level is missing until the next step fills the book up. */
+    override fun take(trade: Trade) {
         book = book.after(trade)
     }
 

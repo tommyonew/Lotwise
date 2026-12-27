@@ -45,11 +45,14 @@ internal class Market(
         stock.code to Listing(market, price, start)
     }
 
+    /** The user's orders. A [step] fills them, and the end of a session ends them. */
+    val orders = UserOrders(listings.mapValues { (_, listing) -> listing.market })
+
     /** The running session of a stock. */
     fun quote(code: StockCode): Quote = listings.getValue(code).quote
 
     /** The order book of a stock, without the lots that the user's orders have taken. */
-    fun book(code: StockCode): OrderBook = TODO()
+    fun book(code: StockCode): OrderBook = listings.getValue(code).market.book
 
     /** The candles of the session before and of the running one, up to the unfinished candle. */
     fun candles(code: StockCode): List<Candle> = listings.getValue(code).candles
@@ -65,6 +68,7 @@ internal class Market(
         for ((code, listing) in listings) {
             val step = listing.step()
             updates += MarketUpdate.Stepped(code, step, listing.quote)
+            orders.match(code, now, updates::add)
         }
 
         stepsInSession++
@@ -72,16 +76,23 @@ internal class Market(
             for (listing in listings.values) listing.startCandle(now)
         }
         if (stepsInSession == STEPS_PER_SESSION) {
+            orders.endSession(updates::add)
             stepsInSession = 0
             sessionId++
-            for (listing in listings.values) listing.startSession()
             updates += MarketUpdate.SessionStarted(sessionId)
+            for ((code, listing) in listings) {
+                val lastBook = listing.market.book
+                listing.startSession()
+                // The user has emptied levels in the last step, or the new limits leave more room.
+                val book = listing.market.book
+                if (book != lastBook) updates += MarketUpdate.BookChanged(code, book)
+            }
         }
         return updates
     }
 
     /** One stock with its running session. */
-    private class Listing(private val market: StockMarket, price: Price, start: Instant) {
+    private class Listing(val market: StockMarket, price: Price, start: Instant) {
         var quote = Quote(reference = price)
             private set
 
