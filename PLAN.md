@@ -116,7 +116,7 @@ How to read a slice:
 - [x] **S22 [agent] Stock header and order book.** After: S16, S19, S19a. Owns: `:feature:stock`. Spec: §7 Stock.
   - Test first: the header shows both daily limits, the book shows 5 levels with bars sized against the largest level, and tapping a price calls back with that price.
   - Done when: they pass, and TalkBack reads one level as one sentence.
-- [ ] **S23 [agent] Latest trades.** After: S22. Owns: `:feature:stock`. Spec: §7 Stock.
+- [x] **S23 [agent] Latest trades.** After: S22. Owns: `:feature:stock`. Spec: §7 Stock.
   - Test first: newest first, at most 100, no doubled trade after a reconnect, and the list does not jump while the user has scrolled down.
   - Done when: they pass.
 - [ ] **S24 [agent] Candle chart.** After: S23. Owns: `:feature:stock`. Spec: §7 Stock, §5.4.

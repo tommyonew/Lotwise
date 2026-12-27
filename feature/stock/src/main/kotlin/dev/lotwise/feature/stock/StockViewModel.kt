@@ -19,7 +19,9 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 
 /** The levels that the screen shows of each side of the book. */
-private const val MAX_LEVELS = 5
+internal const val MAX_LEVELS = 5
+
+private const val MAX_TRADES = 100
 
 /**
  * The state of the stock with this [code]. It is a text, because Hilt cannot pass on a value class
@@ -46,7 +48,7 @@ class StockViewModel @AssistedInject constructor(
     }
 
     private fun loaded(details: StockDetails): StockUiState {
-        val (quote, book) = details
+        val (quote, book, trades) = details
         return StockUiState.Loaded(
             header = StockHeader(
                 code = stock.code,
@@ -57,6 +59,10 @@ class StockViewModel @AssistedInject constructor(
                 low = quote.low,
             ),
             book = OrderBook(bids = shown(book.bids), offers = shown(book.offers)),
+            // Not sorted by time, because the clock of the phone can be set back.
+            trades = trades.take(MAX_TRADES)
+                .map { Trade(it.number, it.price, it.lots, it.at) }
+                .toImmutableList(),
         )
     }
 

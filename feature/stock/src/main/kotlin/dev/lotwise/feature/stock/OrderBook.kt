@@ -4,6 +4,8 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
@@ -112,6 +114,10 @@ private fun BookSide(
                 style = MaterialTheme.typography.bodyMedium,
             )
         }
+        // At a daily limit there are fewer levels. The space stays, so that what is below the book
+        // does not move while the user reads it.
+        val missingLevels = MAX_LEVELS - levels.size.coerceAtLeast(1)
+        Spacer(Modifier.height(MinLevelHeight * missingLevels))
     }
 }
 

@@ -20,6 +20,13 @@
     <!-- TalkBack says "Double tap to" in front of it. -->
     <string name="stock_open_ticket">open the ticket with this price</string>
 
+    <string name="stock_trades">Latest trades</string>
+    <string name="stock_no_trades">No trades yet</string>
+    <string name="stock_time">Time</string>
+    <string name="stock_price">Price</string>
+    <!-- For TalkBack: price, lots and time, as in "1,005 rupiah, 12 lots, 10:32:05". -->
+    <string name="stock_spoken_trade">%1$s, %2$s, %3$s</string>
+
     <string name="stock_buy">Buy</string>
     <string name="stock_sell">Sell</string>
 

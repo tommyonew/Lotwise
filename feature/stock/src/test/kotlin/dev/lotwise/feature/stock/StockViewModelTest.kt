@@ -66,7 +66,9 @@ class StockViewModelTest {
                 low = Price(990),
             )
             val book = book(bids = listOf(1_000 to 120, 995 to 340), offers = listOf(1_005 to 80))
-            assertEquals(StockUiState.Loaded(header, book), awaitItem())
+            val first = awaitItem() as StockUiState.Loaded
+            assertEquals(header, first.header)
+            assertEquals(book, first.book)
 
             repository.setStock(BANKA, stockQuote(1_010, reference = 1_000))
             val next = awaitItem() as StockUiState.Loaded
@@ -99,6 +101,44 @@ class StockViewModelTest {
                 ),
                 (awaitItem() as StockUiState.Loaded).book,
             )
+        }
+    }
+
+    // The clock of the phone can be set back, so a time says nothing about the order.
+    @Test
+    fun `the trades keep the order of the repository, whatever their times are`() = runTest {
+        repository.setStock(
+            code = BANKA,
+            trades = listOf(
+                trade(4, price = 1_010, second = 20),
+                trade(3, second = 50),
+                trade(2, second = 50),
+                trade(1, second = 30),
+            ),
+        )
+
+        viewModel().uiState.test {
+            assertEquals(StockUiState.Loading, awaitItem())
+            assertEquals(
+                listOf(
+                    Trade(4, Price(1_010), Lots(4), TRADING_TIME + 20.seconds),
+                    Trade(3, Price(1_005), Lots(3), TRADING_TIME + 50.seconds),
+                    Trade(2, Price(1_005), Lots(2), TRADING_TIME + 50.seconds),
+                    Trade(1, Price(1_005), Lots(1), TRADING_TIME + 30.seconds),
+                ),
+                (awaitItem() as StockUiState.Loaded).trades,
+            )
+        }
+    }
+
+    @Test
+    fun `it has the last 100 trades`() = runTest {
+        repository.setStock(BANKA, trades = trades(1..102))
+
+        viewModel().uiState.test {
+            assertEquals(StockUiState.Loading, awaitItem())
+            val shown = (awaitItem() as StockUiState.Loaded).trades.map { it.number }
+            assertEquals((102L downTo 3L).toList(), shown)
         }
     }
 

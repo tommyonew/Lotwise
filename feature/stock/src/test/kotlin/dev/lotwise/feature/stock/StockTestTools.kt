@@ -14,6 +14,7 @@ import dev.lotwise.core.data.FakeMarketRepository
 import dev.lotwise.core.data.PriceLevel
 import dev.lotwise.core.data.StockBook
 import dev.lotwise.core.data.StockQuote
+import dev.lotwise.core.data.StockTrade
 import dev.lotwise.core.data.stockDetails
 import dev.lotwise.core.data.stockInfo
 import dev.lotwise.core.data.stockQuote
@@ -21,11 +22,15 @@ import dev.lotwise.core.model.Lots
 import dev.lotwise.core.model.Price
 import dev.lotwise.core.model.StockCode
 import dev.lotwise.core.ui.LotwiseTheme
+import java.util.TimeZone
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Instant
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.rules.ExternalResource
 
 val BANKA = StockCode("BANKA")
 val CACAO = StockCode("CACAO")
@@ -40,11 +45,33 @@ fun FakeMarketRepository.setStock(
     quote: StockQuote = stockQuote(1_005, reference = 1_000),
     bids: ImmutableList<PriceLevel> = persistentListOf(),
     offers: ImmutableList<PriceLevel> = persistentListOf(),
-) = setStock(code, stockDetails(quote, StockBook(bids, offers)))
+    trades: List<StockTrade> = emptyList(),
+) = setStock(code, stockDetails(quote, StockBook(bids, offers), trades))
 
 /** The levels of one side of a book, each as a price and its lots. */
 fun levels(vararg levels: Pair<Int, Int>): ImmutableList<PriceLevel> =
     levels.map { (price, lots) -> PriceLevel(Price(price), Lots(lots)) }.toImmutableList()
+
+/** 10:32:00 in Jakarta. */
+val TRADING_TIME = Instant.parse("2026-12-28T03:32:00Z")
+
+/** A trade with as many lots as its [number], and as many seconds after [TRADING_TIME]. */
+fun trade(number: Int, price: Int = 1_005, second: Int = number) =
+    StockTrade(number.toLong(), Price(price), Lots(number), TRADING_TIME + second.seconds)
+
+/** The trades with these [numbers], from the newest to the oldest. */
+fun trades(numbers: IntRange): List<StockTrade> = numbers.reversed().map { trade(it) }
+
+/** The time zone of the phone, which is that of Jakarta until a test changes it. */
+class PhoneTimeZone : ExternalResource() {
+    private val original = TimeZone.getDefault()
+
+    override fun before() = set("Asia/Jakarta")
+
+    override fun after() = TimeZone.setDefault(original)
+
+    fun set(id: String) = TimeZone.setDefault(TimeZone.getTimeZone(id))
+}
 
 fun ComposeContentTestRule.showStock(
     repository: FakeMarketRepository,
