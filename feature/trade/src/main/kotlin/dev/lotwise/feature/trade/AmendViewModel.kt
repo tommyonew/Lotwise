@@ -17,6 +17,7 @@ import dev.lotwise.core.model.ClientOrderId
 import dev.lotwise.core.model.Lots
 import dev.lotwise.core.model.Order
 import dev.lotwise.core.model.OrderDraft
+import dev.lotwise.core.model.OrderState
 import dev.lotwise.core.model.StockCode
 import kotlinx.collections.immutable.ImmutableMap
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -87,7 +88,7 @@ class AmendViewModel @AssistedInject constructor(
     override fun place() {
         val now = ticket.value
         val draft = numbersNow?.draft ?: return
-        if (now.progress !is Progress.Editing) return
+        val before = now.progress as? Progress.Editing ?: return
         val sent = Sent(draft.price, draft.lots.value)
         // It is saved before it is sent, because the app can be killed before the answer comes.
         update(now.copy(sent = sent, progress = Progress.Sending, knownAtTap = known.value))
@@ -95,19 +96,21 @@ class AmendViewModel @AssistedInject constructor(
             when (val answer = orders.amend(id, draft.price, draft.lots)) {
                 OrderAnswer.Accepted -> finish()
 
-                is OrderAnswer.Problems -> resume(Progress.Editing(answer.problems), sent = null)
+                is OrderAnswer.Problems -> resume(Progress.Editing(answer.problems))
 
-                is OrderAnswer.Refused ->
-                    resume(TicketMessage.ChangeRefused(answer.reason), sent = null)
+                is OrderAnswer.Refused -> resume(TicketMessage.ChangeRefused(answer.reason))
 
-                OrderAnswer.FilledMeanwhile -> resume(TicketMessage.FilledMeanwhile, sent = null)
+                OrderAnswer.FilledMeanwhile -> resume(TicketMessage.FilledMeanwhile)
 
-                // This try was not sent, but an earlier one without an answer can still arrive.
-                OrderAnswer.NoConnection -> resume(TicketMessage.ChangeNotSent, sent)
+                // This try was not sent, but the one before it may still have changed the order.
+                OrderAnswer.NoConnection -> resume(
+                    before.message.takeIf { it == TicketMessage.MayHaveChanged }
+                        ?: TicketMessage.ChangeNotSent,
+                )
 
-                OrderAnswer.NotOpen -> resume(TicketMessage.NotOpen, sent)
+                OrderAnswer.NotOpen -> resume(TicketMessage.NotOpen)
 
-                OrderAnswer.Unknown -> resume(TicketMessage.MayHaveChanged, sent)
+                OrderAnswer.Unknown -> resume(TicketMessage.MayHaveChanged)
             }
         }
     }
@@ -119,22 +122,21 @@ class AmendViewModel @AssistedInject constructor(
         update(change(now).copy(sent = null, progress = Progress.Editing()))
     }
 
-    private fun resume(message: TicketMessage, sent: Sent?) =
-        resume(Progress.Editing(message = message), sent)
+    private fun resume(message: TicketMessage) = resume(Progress.Editing(message = message))
 
-    private fun resume(progress: Progress.Editing, sent: Sent?) {
+    private fun resume(progress: Progress.Editing) {
         // The numbers can be there before this answer: it can be a lost one, or an earlier try with a
         // lost answer has arrived.
-        if (known.value.own?.order?.has(ticket.value.sent) == true) return finish()
-        update(ticket.value.copy(sent = sent, progress = progress, knownAtTap = null))
+        if (known.value.own?.order?.isDone(ticket.value.sent) == true) return finish()
+        update(ticket.value.copy(progress = progress, knownAtTap = null))
         forgetFoundProblems(known.value)
     }
 
-    /** The order has the numbers that were sent, so that try has arrived without an answer. */
+    /** Finishes when a try without an answer has changed the [order]. */
     private fun finishIfArrived(order: Order) {
         // While a change is on its way, its answer says more.
         val now = ticket.value
-        if (now.progress is Progress.Editing && order.has(now.sent)) finish()
+        if (now.progress is Progress.Editing && order.isDone(now.sent)) finish()
     }
 
     /** The ticket goes on showing what it did before, so that it does not change while it closes. */
@@ -215,8 +217,9 @@ class AmendViewModel @AssistedInject constructor(
  * What the user has changed, and what became of it. The [price] and the [lots] are the digits in the
  * fields. They are null as long as the user has not changed them, and then they follow the order.
  *
- * What was [sent] last is there until it cannot arrive any more, or the user wants something else.
- * From the tap on, the ticket goes on showing what was [knownAtTap].
+ * What was [sent] last is there until the user wants something else. No answer ends that, because
+ * it can be about a later try than the one that has arrived. From the tap on, the ticket goes on
+ * showing what was [knownAtTap].
  */
 private data class Change(
     val price: String?,
@@ -232,8 +235,13 @@ private data class Change(
 
 private data class Sent(val price: Int, val lots: Int)
 
-private fun Order.has(sent: Sent?) =
-    sent != null && limitPrice.value == sent.price && lots.value == sent.lots
+/**
+ * Whether the order got what was [sent]. When it was cancelled or has expired after that, the user
+ * has to know that it is no longer open.
+ */
+private fun Order.isDone(sent: Sent?) =
+    sent != null && limitPrice.value == sent.price && lots.value == sent.lots &&
+        (state.isAtExchange || state == OrderState.Filled)
 
 /** What the ticket knows of the market and of its own order, which can come later. */
 private class KnownOrder(
