@@ -7,6 +7,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.NativeKeyEvent
 import androidx.compose.ui.semantics.AccessibilityAction
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -43,13 +45,13 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performKeyPress
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextInputSelection
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
-import androidx.compose.ui.test.withKeyDown
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.unit.dp
@@ -257,7 +259,6 @@ class TicketScreenTest {
     }
 
     // It would change the field without telling the ticket, and a tap would send another number.
-    @OptIn(ExperimentalTestApi::class)
     @Test
     fun `a keyboard cannot undo what was typed`() {
         show()
@@ -266,8 +267,8 @@ class TicketScreenTest {
         lots.performTextReplacement("12")
         lots.performTextReplacement("345")
 
-        listOf(Key.Z, Key.Y).forEach { key ->
-            lots.performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(key) } }
+        listOf(NativeKeyEvent.KEYCODE_Z, NativeKeyEvent.KEYCODE_Y).forEach { keyCode ->
+            lots.performKeyPress(KeyEvent(Shortcut(keyCode)))
             lots.assertShows("345")
             compose.onNodeWithText("Buy 345 lots").assertIsEnabled()
         }
@@ -771,13 +772,18 @@ class TicketScreenTest {
             .assertContentDescriptionEquals(spoken)
     }
 
-    /** All [problems] are between this field and what comes after it. */
+    /**
+     * All [problems] are between this field and what comes after it. TalkBack skips them there,
+     * because it reads them as the error of the field.
+     */
     private fun assertUnder(label: String, vararg problems: String) {
         val top = compose.field(label).getBoundsInRoot().bottom
         val next = if (label == "Price") compose.field("Lots") else compose.onNodeWithText("25%")
         val bottom = next.getBoundsInRoot().top
         problems.forEach {
-            val bounds = compose.onNodeWithText(it).assertIsDisplayed().getBoundsInRoot()
+            val bounds = compose.onNodeWithText(it).assertIsDisplayed()
+                .assert(keyIsDefined(SemanticsProperties.HideFromAccessibility))
+                .getBoundsInRoot()
             assertTrue("$it: $bounds", bounds.top >= top && bounds.bottom <= bottom)
         }
     }
@@ -794,4 +800,13 @@ class TicketScreenTest {
         val cursor = fetchSemanticsNode().config[SemanticsProperties.TextSelectionRange]
         assertEquals(TextRange(place), cursor)
     }
+}
+
+/**
+ * Ctrl and another key, as a phone sends it: without a character. Robolectric has one for every key,
+ * so `performKeyInput` would only type a letter.
+ */
+private class Shortcut(keyCode: Int) :
+    NativeKeyEvent(0, 0, ACTION_DOWN, keyCode, 0, META_CTRL_ON) {
+    override fun getUnicodeChar() = 0
 }
