@@ -41,8 +41,8 @@ sealed interface OrderProblem {
  * lots.
  *
  * An order that the draft amends must be from the same moment as [account]. If it is older, a fill
- * can make its own hold too large here. This throws only when the account holds less than that order
- * alone.
+ * or an amend can make its own hold too large here. This throws only when the account holds less
+ * than that order alone.
  */
 fun checkOrder(draft: OrderDraft, account: Account, limits: DailyLimits): List<OrderProblem> =
     listOfNotNull(
