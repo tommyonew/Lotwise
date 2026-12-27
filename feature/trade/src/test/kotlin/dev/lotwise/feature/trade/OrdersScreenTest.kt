@@ -6,6 +6,7 @@ import android.view.MotionEvent.ACTION_UP
 import androidx.activity.ComponentDialog
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsProperties.HideFromAccessibility
 import androidx.compose.ui.semantics.SemanticsProperties.LiveRegion
 import androidx.compose.ui.semantics.SemanticsProperties.Text
 import androidx.compose.ui.test.SemanticsMatcher.Companion.expectValue
@@ -28,7 +29,9 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.lotwise.core.data.FakeOrderRepository
@@ -100,11 +103,17 @@ class OrdersScreenTest {
         compose.showOrders(orders)
 
         val time = "27 Dec, 00:02:05"
+        val texts = arrayOf("BANKA", "Buy", "1.005", "4 of 10 lots filled", "Partly filled", time)
         compose.onNodeWithText("BANKA").assertIsDisplayed()
-            .assertTextEquals("BANKA", "Buy", "1.005", "4 of 10 lots filled", "Partly filled", time)
+            .assertTextEquals(*texts)
             .assertContentDescriptionEquals(
                 "Buy 10 lots of BANKA at 1,005 rupiah, 4 lots filled, Partly filled, $time",
             )
+        // Otherwise, TalkBack reads each of them once more after the sentence.
+        texts.forEach {
+            compose.onNodeWithText(it, useUnmergedTree = true)
+                .assert(keyIsDefined(HideFromAccessibility))
+        }
     }
 
     @Test
@@ -272,8 +281,14 @@ class OrdersScreenTest {
     @Test
     @Config(qualifiers = "w360dp-h500dp")
     fun `the bars of the app cover nothing, and the list goes on behind the one at the bottom`() {
-        orders.set(*Array(9) { buy("$it", Sending) })
+        fun assertInTheMiddle(message: String, top: Dp) {
+            val bounds = compose.onNodeWithText(message).getBoundsInRoot()
+            val middle = (bounds.top + bounds.bottom) / 2
+            assertTrue("$middle", middle in (top + 419.dp) / 2..(top + 421.dp) / 2)
+        }
         compose.showOrders(orders, PaddingValues(start = 30.dp, top = 50.dp, bottom = 80.dp))
+        assertInTheMiddle("Loading", top = 50.dp)
+        orders.set(*Array(9) { buy("$it", Sending) })
 
         val list = compose.onNode(hasScrollToIndexAction())
         assertEquals(500.dp, list.getBoundsInRoot().bottom)
@@ -282,8 +297,21 @@ class OrdersScreenTest {
         val last = rows[rows.fetchSemanticsNodes().lastIndex].getBoundsInRoot()
         assertTrue("$last", last.bottom in 400.dp..420.dp && last.left >= 30.dp)
         compose.onNodeWithText("History").assertTopPositionInRootIsEqualTo(50.dp).performClick()
-        val message = compose.onNodeWithText("No finished orders yet").getBoundsInRoot()
-        assertTrue("$message", message.bottom < 420.dp)
+        // The tabs are 48 dp high.
+        assertInTheMiddle("No finished orders yet", top = 98.dp)
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h400dp", fontScale = 2f)
+    fun `in a low window the question scrolls between its title and its buttons`() {
+        orders.set(buy("A", Partial))
+        compose.showOrders(orders)
+        compose.onNodeWithText("Cancel").performClick()
+
+        compose.onNodeWithText("Cancel order").assertIsDisplayed()
+        compose.onNodeWithText("Keep order").assertIsDisplayed()
+        compose.onNodeWithText("4 lots are filled and stay as they are.").performScrollTo()
+            .assertIsDisplayed()
     }
 
     @Test
