@@ -173,26 +173,33 @@ class OrderTimingTest {
             exchange.answer = { SubmitResult.Accepted }
             val requests = exchange.requests.toList()
 
-            assertEquals(NoConnection, repository.place(orderId("c"), buy(1_000, 1)))
+            assertEquals(NoConnection, repository.place(C, buy(1_000, 1)))
             assertEquals(NoConnection, repository.amend(A, 1_000, Lots(11)))
             assertEquals(NoConnection, repository.amend(B, 1_000, Lots(11)))
             assertEquals(requests, exchange.requests)
 
-            // The 15 lots do not fit the 10 that are stored, so only the other order takes its fill:
-            // 10 lots at 1,000 for 1,001,500. The first one still holds the same amount.
-            exchange.tell(remote(A, OrderState.Partial, 995, 20, fill(1, 995, 15)))
-            exchange.tell(remote(B, OrderState.Filled, 1_000, 10, fill(1, 1_000, 10)))
-            val now = repository.now()
-            assertEquals(listOf(B, A), now.orders.map { it.order.clientOrderId })
-            assertEquals(OrderState.Open, now.order("a").order.state)
-            assertEquals(Price(1_000) to Lots(10), now.order("a").order.run { limitPrice to lots })
-            assertEquals(OrderState.Filled, now.order("b").order.state)
-            assertEquals(Rupiah(98_998_500), now.account.cash)
-            assertEquals(Rupiah(1_001_500), now.account.heldCash)
+            // The 15 lots do not fit the 10 that are stored, and the exchange cannot be asked now. So
+            // the fill of the other order, which came later, has to wait as well.
+            val before = repository.now()
+            val first = remote(A, OrderState.Partial, 995, 20, fill(1, 995, 15))
+            val second = remote(B, OrderState.Filled, 1_000, 10, fill(1, 1_000, 10))
+            exchange.tell(first)
+            exchange.tell(second)
+            assertEquals(before, repository.now())
 
             // These two spend nothing.
             assertEquals(Accepted, repository.place(B, buy(1_000, 10)))
             assertEquals(Accepted, repository.cancel(A))
+
+            // 15 lots at 995 cost 1,492,500 and the fee 2,239 (2,238.75), and 10 at 1,000 cost
+            // 1,001,500. All 20 lots at 995 would cost 1,992,985, so 5 more hold 498,246.
+            exchange.has(first, second)
+            exchange.tellSnapshot()
+            val now = repository.now()
+            assertEquals(Price(995) to Lots(20), now.order("a").order.run { limitPrice to lots })
+            assertEquals(Rupiah(97_503_761), now.account.cash)
+            assertEquals(Rupiah(498_246), now.account.heldCash)
+            assertEquals(Accepted, repository.place(C, buy(1_000, 1)))
         }
 
     @Test
@@ -200,21 +207,7 @@ class OrderTimingTest {
         runTest(dispatcher) {
             val repository = start()
             repository.place(A, buy(995, 10))
-            // As if the disk was full at that moment.
-            database.useWriterConnection {
-                it.executeSQL(
-                    """
-                    CREATE TRIGGER disk_full BEFORE UPDATE OF limitPrice, lots ON orders
-                    BEGIN SELECT RAISE(ABORT, 'disk full'); END
-                    """,
-                )
-            }
-            try {
-                repository.amend(A, 995, Lots(900))
-                fail("The amend was stored")
-            } catch (_: SQLiteException) {
-                // What a full disk throws as well.
-            }
+            database.whileFull { repository.amend(A, 995, Lots(900)) }
             assertEquals(Lots(10), repository.now().order("a").order.lots)
             val requests = exchange.requests.toList()
 
@@ -280,7 +273,7 @@ class OrderTimingTest {
             assertEquals(Rupiah(45_675), now.account.realisedProfit)
             assertEquals(OrderState.Filled, now.order("a").order.state)
             // What the exchange did with the amend is still not known.
-            assertEquals(NoConnection, repository.place(orderId("c"), buy(1_000, 1)))
+            assertEquals(NoConnection, repository.place(C, buy(1_000, 1)))
         }
 
     @Test
@@ -356,7 +349,7 @@ class OrderTimingTest {
             // Half of the buy fills, then the sell, then the other half. All three events wait for
             // the end of a request.
             val answer = exchange.holdAnswer()
-            val placed = async { repository.place(orderId("c"), buy(1_000, 1)) }
+            val placed = async { repository.place(C, buy(1_000, 1)) }
             runCurrent()
             val halves = arrayOf(fill(1, 1_100, 5), fill(2, 1_100, 5))
             val sold = remote(B, OrderState.Filled, 1_100, 10, fill(1, 1_100, 10))
@@ -511,7 +504,7 @@ class OrderTimingTest {
         database.orders.insert(rejected.copy(createdAt = NOON - 1.hours))
 
         val repository = start()
-        repository.place(orderId("c"), buy(1_000, 1))
+        repository.place(C, buy(1_000, 1))
 
         val expected =
             listOf("c" to (NOON to null), "b" to (NOON - 1.hours to reason), "a" to (NOON to null))
@@ -562,68 +555,13 @@ class OrderTimingTest {
         threads: CoroutineContext = dispatcher,
         computation: CoroutineDispatcher = dispatcher,
         lastPrice: Int = 1_000,
-    ): OrderRepository {
-        // As in the app, a request that throws does not end the others.
-        val scope = backgroundScope + SupervisorJob(backgroundScope.coroutineContext.job) + threads
-        val connection = ExchangeConnection(exchange, scope, clock, Random(1), setOf(CODE))
-        val repository =
-            DefaultOrderRepository(connection, exchange, database, clock, scope, computation)
-        backgroundScope.launch { repository.applyOrderEvents() }
-        runCurrent()
-        val quote = Price(lastPrice).let { Quote(it, Price(1_000), it, it, it, Rupiah(0)) }
-        val stock = StockSnapshot(quote, OrderBook(emptyList(), emptyList()), emptyList())
-        exchange.events.send(Snapshot(1, sessionId = 7, mapOf(CODE to stock)))
-        connection.updates.first()
-        return repository
-    }
+    ): OrderRepository =
+        startOrders(exchange, database, dispatcher, threads, computation, lastPrice)
 
     /** The orders and the account after everything that happens at once. */
     private suspend fun OrderRepository.now(): OrdersAndAccount {
         dispatcher.scheduler.runCurrent()
         return ordersAndAccount.first()
-    }
-
-    /** An exchange that does what the test says. It never looks at a request. */
-    private class ScriptedExchange(clock: Clock) :
-        ExchangeClient by SimExchangeClient(1, 1, clock, stocks = emptyList()) {
-        val events = Channel<MarketEvent>(Channel.UNLIMITED)
-
-        /** The order of each request that has arrived. */
-        val requests = mutableListOf<ClientOrderId>()
-
-        /** What it says to every request. */
-        var answer: suspend () -> SubmitResult = { SubmitResult.Accepted }
-
-        private var seq = 1L
-
-        /** From now on every request waits for this answer. */
-        fun holdAnswer(): CompletableDeferred<SubmitResult> =
-            CompletableDeferred<SubmitResult>().also { answer = it::await }
-
-        fun tell(order: RemoteOrder) {
-            events.trySend(OrderChanged(++seq, order))
-        }
-
-        override suspend fun connect() = Unit
-
-        override fun events(codes: Set<StockCode>): Flow<MarketEvent> = events.receiveAsFlow()
-
-        override suspend fun submit(order: OrderRequest): SubmitResult =
-            request(order.clientOrderId)
-
-        override suspend fun amend(
-            id: ClientOrderId,
-            knownFilledLots: Lots,
-            price: Price,
-            lots: Lots,
-        ): SubmitResult = request(id)
-
-        override suspend fun cancel(id: ClientOrderId): SubmitResult = request(id)
-
-        private suspend fun request(id: ClientOrderId): SubmitResult {
-            requests += id
-            return answer()
-        }
     }
 
     /** Runs nothing until it is released. */
@@ -640,30 +578,5 @@ class OrderTimingTest {
             isReleased = true
             waiting.forEach { it.run() }
         }
-    }
-
-    private companion object {
-        val A = orderId("a")
-        val B = orderId("b")
-
-        fun remote(
-            id: ClientOrderId,
-            state: OrderState,
-            price: Int,
-            lots: Int,
-            vararg fills: RemoteFill,
-        ) = RemoteOrder(
-            id,
-            CODE,
-            Side.Buy,
-            Price(price),
-            Lots(lots),
-            state,
-            reason = null,
-            fills.toList(),
-        )
-
-        fun fill(fillNo: Int, price: Int, lots: Int) =
-            RemoteFill(fillNo, Price(price), Lots(lots), NOON)
     }
 }

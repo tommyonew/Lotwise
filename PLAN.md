@@ -92,7 +92,7 @@ How to read a slice:
 - [x] **S17 [agent] [money] Placing orders.** After: S08, S16. Owns: `:core:data`. Spec: §6 `OrderRepository`.
   - Test first: two orders at the same moment that each need 60% of the cash: exactly one is accepted. The same `ClientOrderId` placed twice gives one order. Fill events update the account.
   - Done when: they pass on the real database and the real simulated exchange, for place, amend and cancel.
-- [ ] **S18 [agent] [money] Recovering unknown orders.** After: S17. Owns: `:core:data`. Spec: §6 `OrderRepository`.
+- [x] **S18 [agent] [money] Recovering unknown orders.** After: S17. Owns: `:core:data`. Spec: §6 `OrderRepository`.
   - Test first: a lost reply that the exchange did receive, a request that it never received, a fill that happened while the link was down, and a process restart with one order in each open state.
   - Done when: after each case no order stays `Sending`, no fill is missing or doubled, and P1 holds.
 

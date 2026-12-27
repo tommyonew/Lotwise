@@ -1,17 +1,26 @@
 package dev.lotwise.core.data
 
+import android.database.sqlite.SQLiteException
+import androidx.room3.executeSQL
+import androidx.room3.useWriterConnection
+import dev.lotwise.core.exchange.ExchangeClient
 import dev.lotwise.core.exchange.FaultControl
+import dev.lotwise.core.exchange.LinkDown
 import dev.lotwise.core.exchange.RemoteOrder
 import dev.lotwise.core.exchange.Sector
 import dev.lotwise.core.exchange.Stock
+import dev.lotwise.core.exchange.SubmitResult
+import dev.lotwise.core.model.Account
 import dev.lotwise.core.model.ClientOrderId
 import dev.lotwise.core.model.Lots
 import dev.lotwise.core.model.OrderDraft
 import dev.lotwise.core.model.OrderState
 import dev.lotwise.core.model.Price
+import dev.lotwise.core.model.Rupiah
 import dev.lotwise.core.model.Side
 import dev.lotwise.core.model.StockCode
 import kotlin.random.Random
+import kotlin.time.Duration
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -23,6 +32,8 @@ import kotlinx.coroutines.plus
 import kotlinx.coroutines.test.TestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
+import org.junit.Assert.assertEquals
+import org.junit.Assert.fail
 
 /**
  * What an app process has for the orders: the [database], the real simulated exchange with these
@@ -44,16 +55,20 @@ internal class OrderApp(
 
     val faults = FaultControl(clock)
 
-    val exchange = StoredExchangeClient(database.market, scope, seed, clock, faults, stocks)
+    val exchange =
+        LossyExchange(
+            StoredExchangeClient(database.market, scope, seed, clock, faults, stocks),
+            faults,
+        )
 
     val connection =
         ExchangeConnection(exchange, scope, clock, Random(1), stocks.map { it.code }.toSet())
 
     val repository = newRepository()
 
-    private var events: Job? = null
+    private val events = mutableListOf<Job>()
 
-    val hearsEvents: Boolean get() = events != null
+    val hearsEvents: Boolean get() = events.isNotEmpty()
 
     /** Another repository on the same database and the same exchange. */
     fun newRepository() =
@@ -61,19 +76,31 @@ internal class OrderApp(
 
     /** The app becomes visible: it connects, and from now on it hears what happens to the orders. */
     fun startEvents() {
-        events = test.backgroundScope.launch { repository.applyOrderEvents() }
+        beginEvents()
         test.runCurrent()
+    }
+
+    /** Like [startEvents], but nothing has happened yet when it returns. */
+    fun beginEvents() {
+        events += test.backgroundScope.launch { repository.applyOrderEvents() }
     }
 
     /** The app is no longer visible. Requests still work, but nobody hears the events. */
     fun stopEvents() {
-        events?.cancel()
-        events = null
+        cancelEvents()
         test.runCurrent()
     }
 
-    /** The process ends, and with it the exchange. */
-    suspend fun end() = scope.coroutineContext.job.cancelAndJoin()
+    private fun cancelEvents() {
+        events.forEach { it.cancel() }
+        events.clear()
+    }
+
+    /** The process ends at once, and with it the exchange and every request. */
+    suspend fun end() {
+        cancelEvents()
+        scope.coroutineContext.job.cancelAndJoin()
+    }
 
     /** The orders and the account after everything that happens at once. */
     suspend fun now(): OrdersAndAccount {
@@ -83,6 +110,11 @@ internal class OrderApp(
 
     suspend fun remote(id: String): RemoteOrder? = exchange.orderState(orderId(id))
 
+    suspend fun assertStoredAsAtExchange(vararg ids: String) {
+        val stored = database.orders.read()
+        for (id in ids) assertEquals(remote(id)?.known(), stored.known(id))
+    }
+
     suspend fun place(id: String, draft: OrderDraft.New): OrderAnswer.ToPlace =
         repository.place(orderId(id), draft)
 
@@ -90,6 +122,65 @@ internal class OrderApp(
         repository.amend(orderId(id), price, Lots(lots))
 
     suspend fun cancel(id: String): OrderAnswer.ToCancel = repository.cancel(orderId(id))
+}
+
+/**
+ * The [exchange] on a link that can also break between an amend and its answer. [FaultControl] can do
+ * that only for a new order.
+ */
+internal class LossyExchange(
+    private val exchange: ExchangeClient,
+    private val faults: FaultControl,
+) : ExchangeClient by exchange {
+    private var losesNextAmend = false
+
+    /** The next accepted amend still brings its event, but the link breaks before its answer. */
+    fun loseNextAmend() {
+        losesNextAmend = true
+    }
+
+    override suspend fun amend(
+        id: ClientOrderId,
+        knownFilledLots: Lots,
+        price: Price,
+        lots: Lots,
+    ): SubmitResult {
+        val result = exchange.amend(id, knownFilledLots, price, lots)
+        if (losesNextAmend && result == SubmitResult.Accepted) {
+            losesNextAmend = false
+            faults.dropLink(Duration.ZERO)
+            throw LinkDown()
+        }
+        return result
+    }
+}
+
+/**
+ * Runs a [request] while the disk is too full to store the price and the lots of an order that is
+ * there already. The request must fail because of that.
+ */
+internal suspend fun LotwiseDatabase.whileFull(request: suspend () -> Unit) {
+    useWriterConnection {
+        it.executeSQL(
+            """
+            CREATE TRIGGER disk_full BEFORE UPDATE OF limitPrice, lots ON orders
+            BEGIN SELECT RAISE(ABORT, 'disk full'); END
+            """,
+        )
+    }
+    assertCannotStore(request)
+    useWriterConnection { it.executeSQL("DROP TRIGGER disk_full") }
+}
+
+/** For one of several requests in the same [whileFull]. */
+internal suspend fun assertCannotStore(request: suspend () -> Unit) {
+    try {
+        request()
+    } catch (_: SQLiteException) {
+        // What a full disk throws as well.
+        return
+    }
+    fail("The disk was not too full")
 }
 
 internal fun orderId(id: String) = ClientOrderId(id)
@@ -127,3 +218,9 @@ internal fun OrdersAndFills.known(id: String): KnownOrder {
 
 internal fun OrdersAndAccount.order(id: String): PlacedOrder =
     orders.single { it.order.clientOrderId.value == id }
+
+/** P1 of SPEC.md §4.4. */
+internal fun Account.assertNothingIsLost() {
+    val bases = positions.fold(Rupiah(0)) { sum, it -> sum + it.basis }
+    assertEquals(Rupiah(100_000_000) + realisedProfit, cash + bases)
+}

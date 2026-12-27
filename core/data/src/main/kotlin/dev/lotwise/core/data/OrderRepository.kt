@@ -55,13 +55,17 @@ sealed interface OrderAnswer {
     /** The order is still on its way to the exchange, or it can never change again. */
     data object NotOpen : ToAmend, ToCancel
 
-    /** It was sent, but the answer got lost. Nobody knows yet whether the exchange has it. */
+    /**
+     * It was sent, but the answer got lost. Nobody knows yet whether the exchange has it. After the
+     * next connection, [OrderRepository.ordersAndAccount] shows what became of it. A new order that
+     * never arrived is then rejected as [RejectReason.NeverReceived], and it is not sent again.
+     */
     data object Unknown : ToPlace, ToAmend, ToCancel
 
     /**
-     * Nothing was sent or stored, because something is not known without a connection: the daily
-     * limits before the very first one, or what an amend did whose answer got lost or could not be
-     * stored.
+     * This request was neither sent nor stored, because something is not known without a connection:
+     * the daily limits before the very first one, or what an earlier amend did whose answer got lost
+     * or could not be stored. With a connection, the app finds that out by itself.
      */
     data object NoConnection : ToPlace, ToAmend
 }
@@ -103,8 +107,11 @@ interface OrderRepository {
     suspend fun cancel(id: ClientOrderId): OrderAnswer.ToCancel
 
     /**
-     * Stores what the exchange tells about the orders, until the caller is cancelled. It keeps the
-     * connection open, so it should run only while the app is visible.
+     * Stores what the exchange tells about the orders, until the caller is cancelled. When it starts
+     * and after every new connection, it first asks for all orders that are not final. So it also
+     * brings what happened in the meantime, and ends the orders that this exchange does not have.
+     *
+     * It keeps the connection open, so it should run only while the app is visible.
      */
     suspend fun applyOrderEvents()
 }
