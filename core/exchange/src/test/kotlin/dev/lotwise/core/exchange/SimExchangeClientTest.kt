@@ -512,7 +512,12 @@ class SimExchangeClientTest {
             // Not assertTrue(): it would build its text for every event, which takes seconds.
             check(event.seq > seq) { "$event after $seq" }
             seq = event.seq
-            filled?.let { assertEquals(it, (event as? BookChanged)?.code) }
+            // A drop can come between two events that belong together.
+            if (event is Snapshot) {
+                restarted.clear()
+            } else {
+                filled?.let { assertEquals(it, (event as? BookChanged)?.code) }
+            }
             filled = null
             when (event) {
                 is Snapshot -> {
