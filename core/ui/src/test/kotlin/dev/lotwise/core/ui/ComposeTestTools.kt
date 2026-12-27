@@ -7,7 +7,9 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.TextLayoutResult
-import org.junit.Assert.assertFalse
+import androidx.compose.ui.unit.roundToIntRect
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 
 /** TalkBack announces a change of the element, but does not interrupt what it is saying. */
 val isAnnouncedPolitely =
@@ -20,7 +22,21 @@ fun SemanticsNodeInteraction.textLayout(): TextLayoutResult {
     return layouts.single()
 }
 
+/** Every letter has a place inside the element, and every part of the element is on the screen. */
 fun SemanticsNodeInteraction.assertNothingIsCutOff() {
     val layout = textLayout()
-    assertFalse("${layout.layoutInput.text} is cut off", layout.hasVisualOverflow)
+    val text = layout.layoutInput.text
+    val lastLine = layout.lineCount - 1
+    val width = (0..lastLine).maxOf { layout.getLineRight(it) - layout.getLineLeft(it) }
+    assertEquals("The end of \"$text\"", text.length, layout.getLineEnd(lastLine))
+    // One pixel more, because the size of an element is rounded to whole pixels.
+    assertTrue("\"$text\" is too wide", width <= layout.size.width + 1)
+    assertTrue("\"$text\" is too high", layout.getLineBottom(lastLine) <= layout.size.height + 1)
+
+    val node = fetchSemanticsNode()
+    assertEquals(
+        "The visible part of \"$text\"",
+        node.size,
+        node.boundsInRoot.roundToIntRect().size,
+    )
 }
