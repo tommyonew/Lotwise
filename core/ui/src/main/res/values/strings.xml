@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- All names start with "ui_". The app merges the texts of all modules, and a feature with a text of
+     the same name would replace the one here. -->
+<resources>
+    <!-- For TalkBack. The numbers arrive written the English way: 1,001,500 and 1.25. -->
+    <string name="ui_spoken_amount">%1$s rupiah</string>
+    <string name="ui_spoken_amount_plus">plus %1$s rupiah</string>
+    <string name="ui_spoken_amount_minus">minus %1$s rupiah</string>
+    <!-- Not a plural resource: Android picks its form by the rules of the phone's language, and
+         Indonesian would give "1 lots". -->
+    <string name="ui_spoken_lot">1 lot</string>
+    <string name="ui_spoken_lots">%1$s lots</string>
+    <string name="ui_spoken_change_up">up %1$s percent</string>
+    <string name="ui_spoken_change_down">down %1$s percent</string>
+    <string name="ui_spoken_change_none">unchanged</string>
+
+    <string name="ui_loading">Loading</string>
+    <string name="ui_stale_notice">No connection. Prices are from %1$s.</string>
+</resources>

@@ -1,12 +1,14 @@
 package dev.lotwise.core.ui
 
-import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 
-/** The only distances between elements. */
+/** The distances between elements, from [LotwiseTheme.spacing]. */
 object Spacing {
-    val extraSmall: Dp get() = TODO()
-    val small: Dp get() = TODO()
-    val medium: Dp get() = TODO()
-    val large: Dp get() = TODO()
-    val extraLarge: Dp get() = TODO()
+    val extraSmall = 4.dp
+    val small = 8.dp
+
+    /** Also the distance to the edge of the screen. */
+    val medium = 16.dp
+    val large = 24.dp
+    val extraLarge = 32.dp
 }
