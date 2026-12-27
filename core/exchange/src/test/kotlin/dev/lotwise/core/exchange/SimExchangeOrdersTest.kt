@@ -10,18 +10,21 @@ import dev.lotwise.core.exchange.SubmitResult.Refused
 import dev.lotwise.core.model.ClientOrderId
 import dev.lotwise.core.model.DailyLimits
 import dev.lotwise.core.model.Lots
-import dev.lotwise.core.model.Order
 import dev.lotwise.core.model.OrderState.Cancelled
 import dev.lotwise.core.model.OrderState.Expired
 import dev.lotwise.core.model.OrderState.Filled
+import dev.lotwise.core.model.OrderState.Open
 import dev.lotwise.core.model.OrderState.Partial
+import dev.lotwise.core.model.OrderState.Rejected
 import dev.lotwise.core.model.Price
 import dev.lotwise.core.model.Rupiah
 import dev.lotwise.core.model.Side
 import dev.lotwise.core.model.StockCode
 import kotlin.random.Random
 import kotlin.time.Clock
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -217,10 +220,60 @@ class SimExchangeOrdersTest {
         assertEquals(emptyList<MarketUpdate>(), run.updates)
     }
 
+    @Test
+    fun `nobody gets in before a request is complete and reported`() = runTest {
+        val exchange = SimExchange(1, 1, TestClock(this), stocks = listOf(BUSY))
+        val id = ClientOrderId("A")
+        val seen = mutableListOf<String>()
+        backgroundScope.launch {
+            exchange.run {
+                launch(start = CoroutineStart.UNDISPATCHED) {
+                    exchange.orderState(id)
+                    seen += "another coroutine"
+                }
+                seen += "report"
+            }
+        }
+        runCurrent()
+
+        // Too many lots to fill at once, so that the order can be amended and cancelled.
+        val low = BUSY.startPrice.stepDown()
+        exchange.submit(request("A", BUSY.code, Side.Buy, low, lots = 50_000))
+        runCurrent()
+        exchange.amend(id, low, Lots(49_999))
+        runCurrent()
+        exchange.cancel(id)
+        runCurrent()
+
+        assertEquals(List(3) { listOf("report", "another coroutine") }.flatten(), seen)
+    }
+
+    @Test
+    fun `a fill has the time of its turn and not the time when the request was sent`() = runTest {
+        val run = start(listOf(BUSY))
+        val (lower, upper) = run.limits(BUSY.code).let { it.lower to it.upper }
+        run.exchange.submit(request("amended", BUSY.code, Side.Buy, lower, lots = 1))
+
+        run.exchange.withMarket {
+            launch(start = CoroutineStart.UNDISPATCHED) {
+                run.exchange.submit(request("new", BUSY.code, Side.Buy, upper, lots = 1))
+            }
+            launch(start = CoroutineStart.UNDISPATCHED) {
+                run.exchange.amend(ClientOrderId("amended"), upper, Lots(1))
+            }
+            run.clock.slept = 1.seconds
+        }
+        runCurrent()
+
+        for (id in listOf("new", "amended")) {
+            assertEquals(id, listOf(NOW + 1.seconds), run.order(id)?.fills?.map { it.at })
+        }
+    }
+
     /**
      * Sends random requests to an exchange, and checks every report against the rules. It knows only
-     * the first [books], the answers and the reports. From these it works out what the exchange must
-     * say when it is asked.
+     * the first [books], the daily limits, the answers and the reports. From these it works out what
+     * the exchange must say when it is asked.
      */
     private class Referee(
         private val run: Run,
@@ -231,9 +284,13 @@ class SimExchangeOrdersTest {
         private val orders = mutableMapOf<ClientOrderId, RemoteOrder>()
         private val answers = mutableMapOf<ClientOrderId, SubmitResult>()
 
-        /** Checks and returns what was reported since the last call. */
-        suspend fun check(isStep: Boolean = true): List<MarketUpdate> {
+        /**
+         * Checks and returns what was reported since the last call. That was one market step, or a
+         * request that has made the order [asked], apart from what filled at once.
+         */
+        suspend fun check(asked: RemoteOrder? = null): List<MarketUpdate> {
             val updates = run.takeUpdates()
+            if (asked != null) assertTrue("$asked", updates.firstOrNull() is OrderChanged)
             val served = mutableSetOf<Pair<StockCode, Side>>()
             for ((index, update) in updates.withIndex()) {
                 when (update) {
@@ -247,13 +304,16 @@ class SimExchangeOrdersTest {
                         val order = update.order
                         val before = orders.put(order.clientOrderId, order)
                         val fills = newFills(order, before)
+                        // Nothing but a request, a fill or the end of the session changes an order.
+                        val isAtEnd = updates.drop(index).any { it is SessionStarted }
+                        assertEquals(expected(asked ?: before, order, isAtEnd), order)
                         if (fills.isNotEmpty()) {
                             val book = bookAfter(fills, order)
                             assertEquals(
                                 BookChanged(order.code, book),
                                 updates.getOrNull(index + 1),
                             )
-                            if (isStep) order.count("filled in a step")
+                            if (asked == null) order.count("filled in a step")
                             if (!served.add(order.code to order.side)) {
                                 order.count("filled after another order in the same step")
                             }
@@ -292,17 +352,19 @@ class SimExchangeOrdersTest {
             val code = run.codes.random(random)
             val price = randomPrice(code, random)
             val lots = randomLots(code, random)
-            val request =
-                request("${orders.size}", code, Side.entries.random(random), price, lots)
+            val side = Side.entries.random(random)
+            val request = request("${orders.size}", code, side, price, lots)
 
             val answer = run.exchange.submit(request)
 
             val isInside = price in run.limits(code)
             assertEquals(if (isInside) Accepted else Refused(OutsideLimits), answer)
             answers[request.clientOrderId] = answer
-            check(isStep = false)
-            val order = orders.getValue(request.clientOrderId)
-            assertEquals(request, order.toRequest())
+            val state = if (isInside) Open else Rejected
+            val reason = if (isInside) null else OutsideLimits
+            val id = request.clientOrderId
+            check(RemoteOrder(id, code, side, price, Lots(lots), state, reason, emptyList()))
+            val order = orders.getValue(id)
             if (!isInside) order.count("refused")
             if (order.state == Filled) order.count("filled at once")
         }
@@ -328,9 +390,8 @@ class SimExchangeOrdersTest {
 
             if (lots > filled && price in run.limits(order.code)) {
                 assertEquals(Accepted, answer)
-                check(isStep = false)
+                check(order.copy(limitPrice = price, lots = Lots(lots)))
                 val amended = orders.getValue(order.clientOrderId)
-                assertEquals(price to Lots(lots), amended.limitPrice to amended.lots)
                 order.count("amended")
                 if (filled > 0) order.count("amended after a fill")
                 if (amended.fills.size > order.fills.size) order.count("amended and filled at once")
@@ -344,8 +405,7 @@ class SimExchangeOrdersTest {
         private suspend fun cancel(order: RemoteOrder) {
             assertEquals(Accepted, run.exchange.cancel(order.clientOrderId))
 
-            check(isStep = false)
-            assertEquals(order.copy(state = Cancelled), orders[order.clientOrderId])
+            check(order.copy(state = Cancelled))
             order.count("cancelled")
             if (order.fills.isNotEmpty()) order.count("cancelled after a fill")
         }
@@ -362,22 +422,30 @@ class SimExchangeOrdersTest {
             val new = order.fills.drop(old.size)
             assertEquals(old + new, order.fills)
             assertEquals(List(order.fills.size) { it + 1 }, order.fills.map { it.fillNo })
-            // The constructor throws for more filled lots than lots, and for a state that does not
-            // fit them.
-            val value = order.fills.sumOf { it.price.value * 100L * it.lots.value }
-            order.run {
-                Order(
-                    clientOrderId,
-                    code,
-                    side,
-                    limitPrice,
-                    lots,
-                    Lots(filledLots()),
-                    Rupiah(value),
-                    state,
-                )
-            }
             return new
+        }
+
+        /**
+         * The order that [asked] must be now, with the fills that [order] has. The end of a session
+         * is the only reason for an order to expire.
+         */
+        private fun expected(
+            asked: RemoteOrder?,
+            order: RemoteOrder,
+            isAtEnd: Boolean,
+        ): RemoteOrder {
+            checkNotNull(asked) { "Nobody has sent $order" }
+            // Cancelled or refused, so without another fill.
+            if (asked.state.isFinal) return asked
+            val filled = order.filledLots()
+            assertTrue("$order", filled <= asked.lots.value)
+            val state = when {
+                filled == asked.lots.value -> Filled
+                isAtEnd && order.state == Expired -> Expired
+                filled > 0 -> Partial
+                else -> Open
+            }
+            return asked.copy(state = state, fills = order.fills)
         }
 
         /** The book after these [fills] of [order]. Each one must be possible in the book before it. */
@@ -400,9 +468,6 @@ class SimExchangeOrdersTest {
                 .last { it.clientOrderId == clientOrderId }
 
         private fun RemoteOrder.canFill(): Boolean = books.getValue(code).canFill(side, limitPrice)
-
-        private fun RemoteOrder.toRequest() =
-            OrderRequest(clientOrderId, code, side, limitPrice, lots)
 
         private fun RemoteOrder.filledLots(): Int = fills.sumOf { it.lots.value }
 
@@ -431,9 +496,7 @@ class SimExchangeOrdersTest {
 
     /** An exchange that runs in virtual time, and what it has reported since [takeUpdates]. */
     private class Run(scope: TestScope, stocks: List<Stock>, seed: Long) {
-        val clock = object : Clock {
-            override fun now(): Instant = NOW + scope.currentTime.milliseconds
-        }
+        val clock = TestClock(scope)
         val exchange = SimExchange(seed, firstSessionId = 1, clock, stocks = stocks)
         val codes = stocks.map { it.code }
         val updates = mutableListOf<MarketUpdate>()
@@ -451,6 +514,13 @@ class SimExchangeOrdersTest {
             exchange.withMarket { DailyLimits(it.quote(code).reference) }
 
         suspend fun order(id: String): RemoteOrder? = exchange.orderState(ClientOrderId(id))
+    }
+
+    /** The virtual time from [NOW] on. While the phone has [slept], only this clock went on. */
+    private class TestClock(private val scope: TestScope) : Clock {
+        var slept = Duration.ZERO
+
+        override fun now(): Instant = NOW + scope.currentTime.milliseconds + slept
     }
 
     /** Creates an exchange that has just finished its start-up session. */
