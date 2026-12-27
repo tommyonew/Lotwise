@@ -13,6 +13,8 @@ import dagger.hilt.components.SingletonComponent
 import dev.lotwise.core.exchange.ExchangeClient
 import dev.lotwise.core.exchange.FaultControl
 import dev.lotwise.core.exchange.STOCKS
+import dev.lotwise.core.model.DailyLimits
+import dev.lotwise.core.model.OrderState
 import dev.lotwise.core.model.StockCode
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.hours
@@ -20,6 +22,7 @@ import kotlin.time.Instant
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
@@ -60,6 +63,7 @@ class DataModuleTest {
         fun exchange(): ExchangeClient
         fun connection(): ExchangeConnection
         fun repository(): MarketRepository
+        fun orders(): OrderRepository
     }
 
     @Test
@@ -93,4 +97,29 @@ class DataModuleTest {
             app.scope().cancel()
             app.database().close()
         }
+
+    @Test
+    fun `there is one order repository, and it takes an order and hears of its end`() = runTest {
+        val app = EntryPoints.get(
+            ApplicationProvider.getApplicationContext(),
+            Singletons::class.java,
+        )
+        assertSame(app.orders(), app.orders())
+        val orders = app.orders()
+        val events = launch { orders.applyOrderEvents() }
+        val quotes = app.repository().quotes.first { it.value != null }.value.orEmpty()
+
+        // At the lower limit, so it does not fill before the cancel.
+        val (code, quote) = quotes.entries.first()
+        val limit = DailyLimits(quote.reference).lower.value
+        val id = orderId("a")
+        assertEquals(OrderAnswer.Accepted, orders.place(id, buy(limit, lots = 1, code)))
+        assertEquals(OrderAnswer.Accepted, orders.cancel(id))
+        val ended = orders.ordersAndAccount.first { it.orders.single().order.state.isFinal }
+        assertEquals(OrderState.Cancelled, ended.orders.single().order.state)
+
+        events.cancel()
+        app.scope().cancel()
+        app.database().close()
+    }
 }

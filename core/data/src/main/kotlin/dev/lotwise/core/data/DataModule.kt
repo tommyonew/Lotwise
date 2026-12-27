@@ -77,4 +77,8 @@ internal object DataModule {
         @ProcessScope scope: CoroutineScope,
     ): MarketRepository =
         DefaultMarketRepository(connection, exchange, database.market, clock, scope)
+
+    @Provides
+    @Singleton
+    fun orderRepository(): OrderRepository = TODO()
 }
