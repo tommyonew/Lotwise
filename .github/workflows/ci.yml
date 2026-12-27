@@ -1,0 +1,31 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  gate:
+    # The screenshots are recorded on a Mac, and Linux draws text differently (SPEC.md D-17).
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+
+      # compileSdk of gradle/libs.versions.toml, and the default build-tools of the Android plugin.
+      - name: Install Android SDK packages
+        run: $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-37.1" "build-tools;36.0.0"
+
+      # The same command as the gate in CLAUDE.md.
+      - name: Gate
+        run: ./gradlew spotlessCheck lintDebug :build-logic:test :core:model:test :core:exchange:test testDebugUnitTest :feature:portfolio:testReleaseUnitTest verifyRoborazziDebug
