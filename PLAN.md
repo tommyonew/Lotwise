@@ -101,7 +101,7 @@ How to read a slice:
 
 ## M4 Screens
 
-- [ ] **S19a [agent] Repositories in the app.** After: S18. Owns: `:app`. Spec: D-09, §5.5. Added on 2026-12-27, see S20 in `NOTES.md`.
+- [x] **S19a [agent] Repositories in the app.** After: S18. Owns: `:app`. Spec: D-09, §5.5. Added on 2026-12-27, see S20 in `NOTES.md`.
   - Test first: with the real Hilt wiring, both repositories can be created, there is one `Clock` and one `FaultControl` for the whole app, and a repository notices when that `FaultControl` drops the link.
   - Done when: they pass, and only one module of `:app` creates the real clock and picks the real seed.
 - [x] **S19 [agent] Theme and shared components.** After: S05. Owns: `:core:ui`. Spec: D-13, D-15, §9 accessibility.
