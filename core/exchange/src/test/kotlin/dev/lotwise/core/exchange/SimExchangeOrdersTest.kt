@@ -267,9 +267,38 @@ class SimExchangeOrdersTest {
         }
         runCurrent()
 
-        for (id in listOf("new", "amended")) {
-            assertEquals(id, listOf(NOW + 1.seconds), run.order(id)?.fills?.map { it.at })
+        // Both have their turn at the same time, and the new order is the first.
+        for ((id, at) in listOf("new" to 1.seconds, "amended" to 1_001.milliseconds)) {
+            assertEquals(id, listOf(NOW + at), run.order(id)?.fills?.map { it.at })
         }
+    }
+
+    @Test
+    fun `fills with one reading of the clock have growing times across all stocks`() = runTest {
+        val run = start(BUSY_STOCKS)
+        val (first, last) = run.codes.first() to run.codes.last()
+        // Each of these fills as soon as the price of its stock goes up.
+        for ((code, book) in run.books()) {
+            val price = checkNotNull(book.bestOffer).price
+            run.exchange.submit(request("$code", code, Side.Sell, price, lots = 1))
+        }
+        run.takeUpdates()
+
+        // The time of the next step has come, but this request gets its turn before it.
+        advanceTimeBy(STEP)
+        run.exchange.submit(request("before", first, Side.Buy, run.limits(first).upper, lots = 1))
+        runCurrent()
+        run.exchange.submit(request("after", last, Side.Buy, run.limits(last).upper, lots = 1))
+
+        val updates = run.takeUpdates()
+        val filled = updates.filterIsInstance<OrderChanged>().map { it.order }
+        val ids = filled.map { it.clientOrderId.value }
+        assertTrue("$ids", ids.size > 4 && ids.first() == "before" && ids.last() == "after")
+        val time = NOW + STEP
+        val expected = ids.indices.map { time + it.milliseconds }
+        assertEquals(expected, filled.map { it.fills.single().at })
+        // The market itself keeps the time of the clock.
+        assertEquals(setOf(time), updates.filterIsInstance<Stepped>().map { it.at }.toSet())
     }
 
     /**
@@ -285,6 +314,7 @@ class SimExchangeOrdersTest {
         private val books = books.toMutableMap()
         private val orders = mutableMapOf<ClientOrderId, RemoteOrder>()
         private val answers = mutableMapOf<ClientOrderId, SubmitResult>()
+        private var lastFillAt = Instant.DISTANT_PAST
 
         /**
          * Checks and returns what was reported since the last call. That was one market step, or a
@@ -465,7 +495,9 @@ class SimExchangeOrdersTest {
             for (fill in fills) {
                 assertEquals(book.bestFor(order.side)?.price, fill.price)
                 assertTrue("$fill", order.side.accepts(fill.price, order.limitPrice))
-                assertEquals(run.clock.now(), fill.at)
+                // The time of the clock, unless the fill before it is too close to that.
+                lastFillAt = maxOf(run.clock.now(), lastFillAt + 1.milliseconds)
+                assertEquals(lastFillAt, fill.at)
                 // Throws for more lots than there are.
                 book = book.after(Trade(fill.price, fill.lots))
             }

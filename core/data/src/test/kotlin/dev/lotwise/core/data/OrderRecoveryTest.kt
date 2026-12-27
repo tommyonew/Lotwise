@@ -11,11 +11,13 @@ import dev.lotwise.core.model.OrderState
 import dev.lotwise.core.model.Position
 import dev.lotwise.core.model.Price
 import dev.lotwise.core.model.Rupiah
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -104,6 +106,42 @@ class OrderRecoveryTest {
             val last = database.orders.read().fills.last()
             assertTrue("$last", last.at > NOON && last.at < NOON + 1.minutes)
         }
+
+    @Test
+    fun `missed fills with one reading of the clock are stored in the order they happened`() {
+        // This one runs everything at once, without a queue. So a request can have the time of a market
+        // step and still come before it.
+        val dispatcher = UnconfinedTestDispatcher()
+        runTest(dispatcher) {
+            val database = openDatabase(queryContext = dispatcher)
+            // With this seed, the best offer is 1,000 at first. Just before step 1,098 it is 1,100, and
+            // that step makes 1,100 the best bid.
+            val app = OrderApp(this, database, dispatcher, seed = 1_304, STOCKS)
+            app.startEvents()
+            app.place("own", buy(1_000, 10))
+            advanceTimeBy(250.milliseconds * 1_098)
+            assertEquals(Accepted, app.place("sell", sell(1_100, 10)))
+            app.faults.loseNextReply()
+            // It fills at once, and then the step fills the sell while the link is down.
+            assertEquals(Unknown, app.place("buy", buy(1_100, 10)))
+
+            advanceTimeBy(2.seconds)
+
+            // The buy costs 1,101,650, so 20 lots have a basis of 2,103,150. The sell brings 1,097,250
+            // and removes half of that basis, 1,051,575. If it came first, it would remove only the
+            // 1,001,500 of the first 10 lots, and the profit would be 95,750.
+            val account = app.now().account
+            assertEquals(Rupiah(45_675), account.realisedProfit)
+            val position = Position(CODE, Lots(10), Rupiah(1_051_575), heldLots = Lots(0))
+            assertEquals(listOf(position), account.positions)
+            app.assertStoredAsAtExchange("own", "sell", "buy")
+            val time = NOON + 250.milliseconds * 1_098
+            val fills = database.orders.read().fills.drop(1)
+            assertEquals(listOf(orderId("buy"), orderId("sell")), fills.map { it.clientOrderId })
+            assertEquals(listOf(time, time + 1.milliseconds), fills.map { it.at })
+            database.close()
+        }
+    }
 
     @Test
     fun `a new process ends the orders of the old one and keeps their fills`() =
