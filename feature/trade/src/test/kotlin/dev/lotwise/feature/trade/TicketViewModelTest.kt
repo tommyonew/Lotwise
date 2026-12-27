@@ -391,6 +391,21 @@ class TicketViewModelTest {
         assertStep("850", Step.Up, "855")
     }
 
+    /** SPEC.md §4.2: for 198, the limits are 169 and 266. For the last price, they would be 213 and 312. */
+    @Test
+    fun `the daily limits come from the previous close, and not from the last price`() {
+        market.setPrice(250, reference = 198)
+        ticketTest(ticket(price = 250)) {
+            assertStep("264", Step.Up, "266")
+            assertNoStep("266", Step.Up)
+            assertStep("170", Step.Down, "169")
+            assertNoStep("169", Step.Down)
+
+            viewModel.typePrice("168")
+            assertProblems(price = listOf(OrderProblem.OutsideLimits(Price(169), Price(266))))
+        }
+    }
+
     @Test
     fun `from outside the daily limits, a step goes to the nearer one`() = ticketTest(ticket()) {
         listOf("0", "49", "100", "849").forEach { price ->
