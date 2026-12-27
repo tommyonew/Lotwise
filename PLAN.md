@@ -74,7 +74,7 @@ How to read a slice:
 - [x] **S12 [agent] [money] The user's orders.** After: S06, S11. Owns: `:core:exchange`. Spec: §5.3.
   - Test first: with a scripted order book: a full fill, a fill across two levels at two prices, a partial fill that stays open, a refused price, an amend, a cancel, an expiry at session end, and the same `ClientOrderId` sent twice.
   - Done when: all cases pass for buy and for sell, and an order never fills beyond its lots or at a price worse than its limit.
-- [ ] **S13 [agent] Connection and faults.** After: S12. Owns: `:core:exchange`. Spec: §5.1, §5.5.
+- [x] **S13 [agent] Connection and faults.** After: S12. Owns: `:core:exchange`. Spec: §5.1, §5.5.
   - Test first: events start with a snapshot, `seq` only goes up, a dropped link ends the flow with `LinkDown`, and a lost reply throws `LinkDown` although `orderState` then finds the order.
   - Done when: `SimExchangeClient` passes them, and the exchange keeps running while the link is down.
 

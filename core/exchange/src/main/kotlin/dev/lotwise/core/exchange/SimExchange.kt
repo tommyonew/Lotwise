@@ -6,6 +6,7 @@ import dev.lotwise.core.model.Price
 import dev.lotwise.core.model.StockCode
 import kotlin.time.Clock
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -29,14 +30,17 @@ internal class SimExchange(
     /** The market and the one who gets its changes, as soon as the start-up session is over. */
     private val started = CompletableDeferred<Started>()
 
+    /** Completes when the start-up session is over. */
+    val startUp: Job get() = started
+
     /**
      * Runs the start-up session at full speed and then the live ones, until the caller is cancelled.
-     * [onUpdates] gets the changes of each live step and of each request of the user, before anybody
-     * else gets to the market.
+     * [onUpdates] gets the market and the changes of each live step and of each request of the user,
+     * before anybody else gets to the market.
      *
      * Throws when it is called a second time.
      */
-    suspend fun run(onUpdates: (List<MarketUpdate>) -> Unit): Nothing {
+    suspend fun run(onUpdates: Market.(List<MarketUpdate>) -> Unit): Nothing {
         val market = marketAfterStartUp()
         check(started.complete(Started(market, onUpdates))) { "The exchange has already run" }
 
@@ -44,7 +48,7 @@ internal class SimExchange(
             // A pause, and not a time for each step: after the phone has slept for hours, the
             // exchange goes on where it was and does not make up for thousands of steps.
             delay(STEP)
-            mutex.withLock { onUpdates(market.step(clock.now())) }
+            mutex.withLock { market.onUpdates(market.step(clock.now())) }
         }
     }
 
@@ -58,27 +62,46 @@ internal class SimExchange(
         return mutex.withLock { block(market) }
     }
 
-    // These four wait like withMarket, and have the meaning of SPEC.md §5.1.
+    // These four wait like withMarket, and have the meaning of SPEC.md §5.1. When it is the turn of a
+    // request, onTurn can still throw, and then nothing has happened. The answer goes to onAnswer
+    // before the changes go to onUpdates.
 
-    suspend fun submit(request: OrderRequest): SubmitResult =
-        change { orders, report -> orders.submit(request, clock.now(), report) }
+    suspend fun submit(
+        request: OrderRequest,
+        onTurn: () -> Unit = {},
+        onAnswer: (SubmitResult) -> Unit = {},
+    ): SubmitResult = change(onTurn, onAnswer) { orders, report ->
+        orders.submit(request, clock.now(), report)
+    }
 
-    suspend fun amend(id: ClientOrderId, price: Price, lots: Lots): SubmitResult =
-        change { orders, report -> orders.amend(id, price, lots, clock.now(), report) }
+    suspend fun amend(
+        id: ClientOrderId,
+        price: Price,
+        lots: Lots,
+        onTurn: () -> Unit = {},
+    ): SubmitResult = change(onTurn) { orders, report ->
+        orders.amend(id, price, lots, clock.now(), report)
+    }
 
-    suspend fun cancel(id: ClientOrderId): SubmitResult =
-        change { orders, report -> orders.cancel(id, report) }
+    suspend fun cancel(id: ClientOrderId, onTurn: () -> Unit = {}): SubmitResult =
+        change(onTurn) { orders, report -> orders.cancel(id, report) }
 
     suspend fun orderState(id: ClientOrderId): RemoteOrder? = withMarket { it.orders.find(id) }
 
-    private suspend fun <T> change(block: (UserOrders, (MarketUpdate) -> Unit) -> T): T {
+    private suspend fun change(
+        onTurn: () -> Unit,
+        onAnswer: (SubmitResult) -> Unit = {},
+        block: (UserOrders, (MarketUpdate) -> Unit) -> SubmitResult,
+    ): SubmitResult {
         val (market, onUpdates) = started.await()
         // Nothing in the block suspends. So who is cancelled has changed all of it or nothing.
         return mutex.withLock {
+            onTurn()
             val updates = mutableListOf<MarketUpdate>()
-            val result = block(market.orders, updates::add)
-            if (updates.isNotEmpty()) onUpdates(updates)
-            result
+            val answer = block(market.orders, updates::add)
+            onAnswer(answer)
+            if (updates.isNotEmpty()) market.onUpdates(updates)
+            answer
         }
     }
 
@@ -94,5 +117,8 @@ internal class SimExchange(
         return market
     }
 
-    private data class Started(val market: Market, val onUpdates: (List<MarketUpdate>) -> Unit)
+    private data class Started(
+        val market: Market,
+        val onUpdates: Market.(List<MarketUpdate>) -> Unit,
+    )
 }
