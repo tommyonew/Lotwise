@@ -212,7 +212,7 @@ class StockScreenTest {
     @Config(qualifiers = "w320dp-h2000dp", fontScale = 2f)
     fun `at 200 percent text nothing is cut off on a small phone`() = assertNothingIsCutOff()
 
-    /** Each text is whole, and all but the name of the stock are on one line. */
+    /** Each text is whole and beside the others, and all but the stock's name are on one line. */
     private fun assertNothingIsCutOff() {
         val name = "Banka Company for Agricultural Machinery, Tools and Infrastructure"
         val market = FakeMarketRepository(persistentListOf(stockInfo("BANKA", name)))
@@ -222,7 +222,7 @@ class StockScreenTest {
             bids = levels(24_600 to 45_678, 24_575 to 1),
             offers = levels(24_625 to 123_456),
             trades = listOf(
-                StockTrade(2, Price(24_575), Lots(234_567), TRADING_TIME),
+                StockTrade(2, Price(134_575), Lots(234_567), TRADING_TIME),
                 StockTrade(1, Price(24_550), Lots(1), TRADING_TIME),
             ),
         )
@@ -241,9 +241,14 @@ class StockScreenTest {
         val expected = setOf(
             name, "Rp24.600", "▲ +11,82%", "Previous close", "26.400", "18.700",
             "24.600", "45.678", "24.625", "123.456", "Buy", "Sell",
-            "Latest trades", "Time", "Price", "10:32:00", "24.550", "234.567",
+            "Latest trades", "Time", "Price", "10:32:00", "24.550", "134.575", "234.567",
         )
         assertEquals(emptySet<String>(), expected - shown.toSet())
+        val places = texts.fetchSemanticsNodes().map { it.boundsInRoot }
+        places.forEachIndexed { index, place ->
+            val covered = places.indices.filter { it > index && place.overlaps(places[it]) }
+            assertEquals("Under \"${shown[index]}\"", emptyList<String>(), covered.map(shown::get))
+        }
     }
 
     private fun assertValue(label: String, shown: String, spoken: String) {

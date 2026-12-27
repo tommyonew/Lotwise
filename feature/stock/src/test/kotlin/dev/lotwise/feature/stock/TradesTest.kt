@@ -35,7 +35,7 @@ import org.robolectric.annotation.Config
 
 /** A trade is found by its lots: number 7 has 7 of them. */
 @RunWith(AndroidJUnit4::class)
-@Config(qualifiers = "w360dp-h800dp-xhdpi")
+@Config(qualifiers = "w360dp-h1000dp-xhdpi")
 class TradesTest {
     @get:Rule(order = 0)
     val timeZone = PhoneTimeZone()
@@ -104,12 +104,15 @@ class TradesTest {
         compose.onNodeWithText("Latest trades").assertIsDisplayed()
         compose.onNodeWithText("No trades yet").assertIsDisplayed()
         compose.onNodeWithText("Time").assertDoesNotExist()
+        val title = bounds("Latest trades")
+        assertEquals(bounds("Low").left, title.left)
 
         setTrades(1..1)
 
         compose.onNodeWithText("No trades yet").assertDoesNotExist()
         compose.onNodeWithText("Time").assertIsDisplayed()
         assertEquals(1, shownTrades().size)
+        assertEquals(title, bounds("Latest trades"))
     }
 
     @Test
@@ -227,6 +230,8 @@ class TradesTest {
     /** What TalkBack says for each trade on the screen, from the top on, and where the trade is. */
     private fun shownTrades(): List<Pair<String, Float>> = // Only a trade has a time.
         compose.onAllNodes(hasContentDescription(":", substring = true)).fetchSemanticsNodes()
+            // Without those that the list has composed in advance.
+            .filter { it.layoutInfo.isPlaced }
             .sortedBy { it.positionInRoot.y }
             .map {
                 it.config[SemanticsProperties.ContentDescription].single() to it.positionInRoot.y
