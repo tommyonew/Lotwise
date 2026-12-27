@@ -1,5 +1,8 @@
 package dev.lotwise.core.data
 
+import android.database.sqlite.SQLiteException
+import androidx.room3.executeSQL
+import androidx.room3.useWriterConnection
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.lotwise.core.data.OrderAnswer.Accepted
 import dev.lotwise.core.data.OrderAnswer.FilledMeanwhile
@@ -166,6 +169,68 @@ class OrderTimingTest {
             // These two spend nothing.
             assertEquals(Accepted, repository.place(B, buy(1_000, 10)))
             assertEquals(Accepted, repository.cancel(A))
+        }
+
+    @Test
+    fun `after an accepted amend that cannot be stored nothing is spent either`() =
+        runTest(dispatcher) {
+            val repository = start()
+            repository.place(A, buy(995, 10))
+            // As if the disk was full at that moment.
+            database.useWriterConnection {
+                it.executeSQL(
+                    """
+                    CREATE TRIGGER disk_full BEFORE UPDATE OF limitPrice, lots ON orders
+                    BEGIN SELECT RAISE(ABORT, 'disk full'); END
+                    """,
+                )
+            }
+            try {
+                repository.amend(A, 995, Lots(900))
+                fail("The amend was stored")
+            } catch (_: SQLiteException) {
+                // What a full disk throws as well.
+            }
+            assertEquals(Lots(10), repository.now().order("a").order.lots)
+            val requests = exchange.requests.toList()
+
+            // 900 lots at 995 cost 89,684,325. The exchange can use that for the first order, but
+            // only 10 lots of it are stored. A second order like that would need 179,368,650.
+            assertEquals(NoConnection, repository.place(B, buy(995, 900)))
+            assertEquals(NoConnection, repository.amend(A, 995, Lots(900)))
+            assertEquals(requests, exchange.requests)
+        }
+
+    @Test
+    fun `a fill from before an amend with a lost reply is stored in its turn`() =
+        runTest(dispatcher) {
+            val repository = start()
+            // 10 lots at 1,000 cost 1,001,500.
+            repository.place(orderId("own"), buy(1_000, 10))
+            val own = remote(orderId("own"), OrderState.Filled, 1_000, 10, fill(1, 1_000, 10))
+            exchange.tell(own)
+            repository.now()
+            repository.place(A, buy(1_100, 10))
+            repository.place(B, sell(1_100, 10))
+
+            // Both fill, first the buy. The amend is on its way before the app hears of that.
+            val answer = exchange.holdAnswer()
+            val amended = async { repository.amend(A, 1_105, Lots(10)) }
+            runCurrent()
+            val fill = fill(1, 1_100, 10)
+            exchange.tell(remote(A, OrderState.Filled, 1_100, 10, fill))
+            exchange.tell(remote(B, OrderState.Filled, 1_100, 10, fill).copy(side = Side.Sell))
+            answer.completeExceptionally(LinkDown())
+            assertEquals(Unknown, amended.await())
+
+            // The buy costs 1,101,650, so 20 lots have a basis of 2,103,150, and the sell removes
+            // half of it. It brings in 1,100,000 - 2,750 = 1,097,250, and 1,051,575 less is 45,675.
+            // With the sell first, the profit would be 1,097,250 - 1,001,500 = 95,750.
+            val now = repository.now()
+            assertEquals(Rupiah(45_675), now.account.realisedProfit)
+            assertEquals(OrderState.Filled, now.order("a").order.state)
+            // What the exchange did with the amend is still not known.
+            assertEquals(NoConnection, repository.place(orderId("c"), buy(1_000, 1)))
         }
 
     @Test
