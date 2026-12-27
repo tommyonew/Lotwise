@@ -29,8 +29,7 @@ internal class SimExchange(
 
     /**
      * Runs the start-up session at full speed and then the live ones, until the caller is cancelled.
-     * [onStep] gets the changes of each live step before anybody else gets to the market, so it must
-     * not call [withMarket].
+     * [onStep] gets the changes of each live step before anybody else gets to the market.
      *
      * Throws when it is called a second time.
      */
