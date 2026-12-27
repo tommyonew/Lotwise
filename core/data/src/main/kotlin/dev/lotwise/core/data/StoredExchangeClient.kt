@@ -66,15 +66,12 @@ internal class StoredExchangeClient(
 
     override suspend fun submit(order: OrderRequest): SubmitResult = exchange.await().submit(order)
 
-    override suspend fun amend(id: ClientOrderId, price: Price, lots: Lots): SubmitResult =
-        exchange.await().amend(id, price, lots)
-
     override suspend fun amend(
         id: ClientOrderId,
         knownFilledLots: Lots,
         price: Price,
         lots: Lots,
-    ): SubmitResult = TODO()
+    ): SubmitResult = exchange.await().amend(id, knownFilledLots, price, lots)
 
     override suspend fun cancel(id: ClientOrderId): SubmitResult = exchange.await().cancel(id)
 

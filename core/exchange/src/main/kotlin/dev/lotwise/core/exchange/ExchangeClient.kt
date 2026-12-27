@@ -46,9 +46,10 @@ interface ExchangeClient {
     /** Sends a new order. For an id that the exchange knows, it only repeats its first answer. */
     suspend fun submit(order: OrderRequest): SubmitResult
 
-    /** Gives an open order this [price] and these total [lots]. */
-    suspend fun amend(id: ClientOrderId, price: Price, lots: Lots): SubmitResult
-
+    /**
+     * Gives an open order this [price] and these total [lots]. The exchange refuses that when not
+     * exactly [knownFilledLots] are filled, because then the app has checked the cash with old fills.
+     */
     suspend fun amend(
         id: ClientOrderId,
         knownFilledLots: Lots,

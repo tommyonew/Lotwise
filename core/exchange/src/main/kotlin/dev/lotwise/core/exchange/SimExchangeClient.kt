@@ -89,15 +89,14 @@ class SimExchangeClient(
         }
     }
 
-    override suspend fun amend(id: ClientOrderId, price: Price, lots: Lots): SubmitResult =
-        request { connection -> exchange.amend(id, price, lots, onTurn = connection::requireUp) }
-
     override suspend fun amend(
         id: ClientOrderId,
         knownFilledLots: Lots,
         price: Price,
         lots: Lots,
-    ): SubmitResult = TODO()
+    ): SubmitResult = request { connection ->
+        exchange.amend(id, knownFilledLots, price, lots, onTurn = connection::requireUp)
+    }
 
     override suspend fun cancel(id: ClientOrderId): SubmitResult =
         request { connection -> exchange.cancel(id, onTurn = connection::requireUp) }
