@@ -25,5 +25,8 @@ value class Lots(val value: Int) : Comparable<Lots> {
 private const val SHARES_PER_LOT = 100L
 
 /** The value of [lots] at this price, without a fee. Throws when it does not fit a Long. */
-operator fun Price.times(lots: Lots): Rupiah =
-    Rupiah(Math.multiplyExact(value * SHARES_PER_LOT, lots.value.toLong()))
+operator fun Price.times(lots: Lots): Rupiah = valueOf(value, lots)
+
+/** The same for a [price] that need not be a valid one. */
+internal fun valueOf(price: Int, lots: Lots): Rupiah =
+    Rupiah(Math.multiplyExact(price * SHARES_PER_LOT, lots.value.toLong()))
