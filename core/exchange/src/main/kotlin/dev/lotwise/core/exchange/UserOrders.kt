@@ -130,22 +130,19 @@ internal class UserOrders(private val stocks: Map<StockCode, TradedStock>) {
     /** Fills [order] level by level as far as its limit and the book allow, and saves it. */
     private fun fill(order: Order, now: Instant, report: (MarketUpdate) -> Unit) {
         val stock = stocks.getValue(order.code)
-        val fills = mutableListOf<OrderEvent.Fill>()
+        val earlier = known[order.clientOrderId]?.fills.orEmpty().size
+        val newFills = mutableListOf<RemoteFill>()
         var filled = order
         while (filled.state.isAtExchange) {
-            val level = levelFor(filled) ?: break
-            val fill = OrderEvent.Fill(level.price, minOf(level.lots, filled.remainingLots))
-            stock.take(Trade(fill.price, fill.lots))
-            filled = filled.after(fill)
-            fills += fill
+            val (price, available) = levelFor(filled) ?: break
+            val lots = minOf(available, filled.remainingLots)
+            stock.take(Trade(price, lots))
+            filled = filled.after(OrderEvent.Fill(price, lots))
+            newFills += RemoteFill(fillNo = earlier + newFills.size + 1, price, lots, now)
         }
 
-        val before = known[order.clientOrderId]?.fills.orEmpty().size
-        val newFills = fills.mapIndexed { index, (price, lots) ->
-            RemoteFill(fillNo = before + index + 1, price, lots, now)
-        }
         save(filled, newFills, report)
-        if (fills.isNotEmpty()) report(MarketUpdate.BookChanged(order.code, stock.book))
+        if (newFills.isNotEmpty()) report(MarketUpdate.BookChanged(order.code, stock.book))
     }
 
     private fun save(order: Order, newFills: List<RemoteFill>, report: (MarketUpdate) -> Unit) {
