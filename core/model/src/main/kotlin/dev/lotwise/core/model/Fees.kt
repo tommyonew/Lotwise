@@ -53,8 +53,9 @@ fun heldCash(filledValue: Rupiah, limit: Price, remaining: Lots): Rupiah =
  * The largest number of lots at [price] whose cost, with the fee, fits [availableCash]. It is 0 when
  * the cash is too little for one lot, 0 or negative.
  *
- * The result can be above 50,000, the most that one order may have (SPEC.md §4.5). It throws when
- * the result does not fit an Int.
+ * The result is not capped at 50,000, the most that one order may have: the order checks report that
+ * (SPEC.md §4.5). It throws when the result does not fit an Int, and for more than Rp922 trillion,
+ * where the calculation does not fit a Long.
  */
 fun maxLots(price: Price, availableCash: Rupiah): Lots {
     if (availableCash <= Rupiah(0)) return Lots(0)
@@ -68,7 +69,7 @@ fun maxLots(price: Price, availableCash: Rupiah): Lots {
 }
 
 private fun fee(value: Rupiah, basisPoints: Int): Rupiah {
-    // Below 0, the integer division would round the other way.
+    // Below 0, the integer division would not round to the nearest rupiah.
     require(value >= Rupiah(0)) { "An order cannot have the value $value" }
     val scaled = Math.multiplyExact(value.value, basisPoints.toLong())
     return Rupiah(Math.addExact(scaled, HALF) / WHOLE)
