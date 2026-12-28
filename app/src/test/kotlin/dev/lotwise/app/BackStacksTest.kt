@@ -110,7 +110,8 @@ class BackStacksTest {
 
     @Test
     fun `a placed order shows the first screen of Orders, and back goes to the stock`() {
-        val ticket = start.choose(Orders).choose(Market).open(banka).open(buy)
+        val inOrders = start.choose(Orders).open(ChangeOrder("1"))
+        val ticket = inOrders.choose(Market).open(banka).open(buy)
         val placed = ticket.showPlacedOrder(ticket.top.id)
         placed.assertPath(Market to First, Market to banka, Orders to First)
         placed.back().assertPath(Market to First, Market to banka)

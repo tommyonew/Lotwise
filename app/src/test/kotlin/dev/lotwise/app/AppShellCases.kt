@@ -90,6 +90,16 @@ abstract class AppShellCases {
     }
 
     @Test
+    fun `a ticket that opens again starts from the beginning`() = appTest(PHONE) {
+        openStock("AMBRV")
+        onNodeWithText("Buy").performClick()
+        onNode(field("Lots")).performTextReplacement("25")
+        back()
+        onNodeWithText("Buy").performClick()
+        onNodeWithText("Buy 1 lot").assertExists()
+    }
+
+    @Test
     fun `under 600 dp there is a bottom bar, and the ticket is a sheet`() =
         appTest("w599dp-h800dp") {
             val tabs = TABS.map { tab(it).getBoundsInRoot() }
