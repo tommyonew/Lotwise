@@ -137,7 +137,7 @@ How to read a slice:
 - [x] **S27 [agent] Portfolio.** After: S18, S19, S19a. Owns: `:feature:portfolio`. Spec: §7 Portfolio, §5.5.
   - Test first: total value, both cash figures and both profits for a hand-computed account, updating when a price changes.
   - Done when: they pass, the debug build has the "Connection" menu, and a test in `testReleaseUnitTest` shows that the release variant does not contain it. The menu only takes callbacks, because a feature may not depend on `:core:exchange`. S28 connects them to `FaultControl`.
-- [ ] **S28 [agent] App shell.** After: S21, S24, S26, S27. Owns: `:app`. Spec: §7, §8, D-05.
+- [x] **S28 [agent] App shell.** After: S21, S24, S26, S27. Owns: `:app`. Spec: §7, §8, D-05.
   - Test first: from the market list to a stock, to the ticket with a tapped price, to the new order in Orders, and back. A second tap on a tab returns to its first screen.
   - Done when: they pass with the real Hilt wiring, with a bottom bar on a phone and a rail from 600 dp. `:app` also collects order updates while it is visible, saves the last prices when it goes to the background, and connects the debug "Connection" menu to `FaultControl`.
 - [ ] **S29 [agent] Two panes and restore.** After: S28. Owns: `:app`. Spec: §7, D-14.
