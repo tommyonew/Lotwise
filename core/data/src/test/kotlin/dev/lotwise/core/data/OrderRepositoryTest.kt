@@ -143,7 +143,8 @@ class OrderRepositoryTest {
             // The case of NOTES.md. All three are on their way before the app hears of the fill of
             // 500 lots at 1,000. Without the fill, 1,174 lots at 850 cost 99,939,685.
             val placed = async { app.place("a", buy(1_000, 900)) }
-            val amends = listOf(1_174, 1_000).map { async { app.amend("a", 850, it) } }
+            val shown = terms(1_000, 900)
+            val amends = listOf(1_174, 1_000).map { async { app.amend("a", shown, 850, it) } }
             assertEquals(Accepted, placed.await())
             assertEquals(listOf(FilledMeanwhile, FilledMeanwhile), amends.awaitAll())
 
@@ -156,8 +157,8 @@ class OrderRepositoryTest {
             // Now 674 more lots at 850 hold 57,290,000 and 85,935 of fees.
             val problem = NotEnoughCash(Rupiah(7_450_935), heldByOthers = Rupiah(0))
             assertEquals(Problems(persistentListOf(problem)), app.amend("a", 850, 1_174))
-            // And 500 more hold 42,500,000 and 63,750.
-            assertEquals(Accepted, app.amend("a", 850, 1_000))
+            // And 500 more hold 42,500,000 and 63,750. A fill does not change the terms.
+            assertEquals(Accepted, app.amend("a", shown, 850, 1_000))
             assertEquals(Rupiah(42_563_750), app.now().account.heldCash)
             app.assertStoredAsAtExchange("a")
         }

@@ -6,6 +6,7 @@ import dev.lotwise.core.model.Lots
 import dev.lotwise.core.model.Order
 import dev.lotwise.core.model.OrderDraft
 import dev.lotwise.core.model.OrderProblem
+import dev.lotwise.core.model.Price
 import kotlin.time.Instant
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.coroutines.flow.Flow
@@ -15,6 +16,12 @@ data class PlacedOrder(val order: Order, val createdAt: Instant, val rejectReaso
 
 /** All [orders], from the newest to the oldest, and the [account] that they make at that moment. */
 data class OrdersAndAccount(val orders: ImmutableList<PlacedOrder>, val account: Account)
+
+/** What an amend can change of an order: its limit [price] and its total [lots]. */
+data class OrderTerms(val price: Price, val lots: Lots)
+
+/** The terms that this order has now. */
+val Order.terms: OrderTerms get() = OrderTerms(limitPrice, lots)
 
 /** What became of a request of the user. */
 sealed interface OrderAnswer {
@@ -51,6 +58,12 @@ sealed interface OrderAnswer {
      * fill comes with [OrderRepository.ordersAndAccount]. Then the user can try again.
      */
     data object FilledMeanwhile : ToAmend
+
+    /**
+     * The order has other terms than the user has seen, so nothing was sent or stored. [now] is what
+     * it has. That can be here before [OrderRepository.ordersAndAccount] brings it.
+     */
+    data class ChangedMeanwhile(val now: OrderTerms) : ToAmend
 
     /** The order is still on its way to the exchange, or it can never change again. */
     data object NotOpen : ToAmend, ToCancel
@@ -92,11 +105,17 @@ interface OrderRepository {
     suspend fun place(id: ClientOrderId, draft: OrderDraft.New): OrderAnswer.ToPlace
 
     /**
-     * Checks a new [price] and new total [lots] for an open order, and sends them.
+     * Checks a new [price] and new total [lots] for an open order, and sends them. The user has decided
+     * on them with the [shown] terms in view. When the order has others by now, nothing is sent.
      *
      * Throws [IllegalArgumentException] when there is no order with this [id].
      */
-    suspend fun amend(id: ClientOrderId, price: Int, lots: Lots): OrderAnswer.ToAmend
+    suspend fun amend(
+        id: ClientOrderId,
+        shown: OrderTerms,
+        price: Int,
+        lots: Lots,
+    ): OrderAnswer.ToAmend
 
     /**
      * Asks the exchange to end an open order. Its cash or lots are free as soon as

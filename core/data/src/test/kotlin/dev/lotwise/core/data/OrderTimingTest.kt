@@ -5,6 +5,7 @@ import androidx.room3.executeSQL
 import androidx.room3.useWriterConnection
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.lotwise.core.data.OrderAnswer.Accepted
+import dev.lotwise.core.data.OrderAnswer.ChangedMeanwhile
 import dev.lotwise.core.data.OrderAnswer.FilledMeanwhile
 import dev.lotwise.core.data.OrderAnswer.NoConnection
 import dev.lotwise.core.data.OrderAnswer.NotOpen
@@ -451,6 +452,33 @@ class OrderTimingTest {
     }
 
     @Test
+    fun `an amend based on another price or other lots sends nothing and holds up nobody`() =
+        runTest(dispatcher) {
+            val repository = start()
+            repository.place(A, buy(1_000, 10))
+            val before = repository.now()
+
+            val changed = ChangedMeanwhile(terms(1_000, 10))
+            for (old in listOf(terms(995, 10), terms(1_000, 9))) {
+                assertEquals(changed, repository.amend(A, old, 1_005, Lots(20)))
+                // Its problems could be gone with the terms of now.
+                assertEquals(changed, repository.amend(A, old, 1, Lots(0)))
+            }
+            assertEquals(before, repository.now())
+            // The exchange cannot be asked here, so an unclear order would hold up this one.
+            assertEquals(Accepted, repository.place(B, buy(1_000, 1)))
+            assertEquals(listOf(A, B), exchange.requests)
+
+            // What is stored may be old itself now, so it is not shown as the terms of now.
+            exchange.answer = { throw LinkDown() }
+            assertEquals(Unknown, repository.amend(A, 1_005, Lots(20)))
+            assertEquals(NoConnection, repository.amend(A, terms(995, 10), 1_010, Lots(20)))
+            exchange.tell(remote(A, OrderState.Cancelled, 1_000, 10))
+            repository.now()
+            assertEquals(NotOpen, repository.amend(A, terms(995, 10), 1_010, Lots(20)))
+        }
+
+    @Test
     fun `an order that is on its way or final can be neither amended nor cancelled`() =
         runTest(dispatcher) {
             val repository = start()
@@ -521,7 +549,7 @@ class OrderTimingTest {
         val repository = start()
         val calls = listOf<suspend () -> Any>(
             { repository.place(A, buy(1_000, 1, code = OTHER_CODE)) },
-            { repository.amend(A, 1_000, Lots(1)) },
+            { repository.amend(A, terms(1_000, 1), 1_000, Lots(1)) },
             { repository.cancel(A) },
         )
         for ((i, call) in calls.withIndex()) {

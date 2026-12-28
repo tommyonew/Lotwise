@@ -131,7 +131,7 @@ How to read a slice:
 - [x] **S26 [agent] Orders.** After: S18, S25. Owns: `:feature:trade`. Spec: §7 Orders.
   - Test first: Open and History tabs, cancel with a confirmation, amend that opens the ticket filled in, and the text "Checking with the exchange" for an unknown result.
   - Done when: they pass, and a partly filled order shows filled and total lots.
-- [ ] **S26a [agent] [money] An amend knows the order that the ticket has shown.** After: S26, S28. Owns: `:core:data`, `:feature:trade`. Spec: §4.5, §6 `OrderRepository`, §7 Orders. Added on 2026-12-28, see S26 in `NOTES.md`.
+- [x] **S26a [agent] [money] An amend knows the order that the ticket has shown.** After: S26, S28. Owns: `:core:data`, `:feature:trade`. Spec: §4.5, §6 `OrderRepository`, §7 Orders. Added on 2026-12-28, see S26 in `NOTES.md`.
   - Test first: the example in `NOTES.md`. The second ticket has shown 10 lots, the order has 5 by then, so nothing is sent. The same for a price that has changed.
   - Done when: they pass, the ticket then shows the new numbers and says why, and a second try with them is sent.
 - [x] **S27 [agent] Portfolio.** After: S18, S19, S19a. Owns: `:feature:portfolio`. Spec: §7 Portfolio, §5.5.

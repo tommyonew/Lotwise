@@ -1,6 +1,9 @@
 package dev.lotwise.core.data
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import dev.lotwise.core.data.OrderAnswer.Accepted
+import dev.lotwise.core.data.OrderAnswer.ChangedMeanwhile
+import dev.lotwise.core.data.OrderAnswer.FilledMeanwhile
 import dev.lotwise.core.data.OrderAnswer.Problems
 import dev.lotwise.core.data.OrderAnswer.Refused
 import dev.lotwise.core.data.RejectReason.NeverReceived
@@ -11,6 +14,7 @@ import dev.lotwise.core.model.Lots
 import dev.lotwise.core.model.Order
 import dev.lotwise.core.model.OrderDraft
 import dev.lotwise.core.model.OrderState
+import dev.lotwise.core.model.Price
 import dev.lotwise.core.model.Side
 import dev.lotwise.core.model.StockCode
 import dev.lotwise.core.model.maxOrderLots
@@ -28,6 +32,7 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -48,7 +53,7 @@ class OrderRandomTest {
         runTest(dispatcher) {
             val counts = sortedMapOf<String, Int>()
             // Many short runs, because every step reads the whole history of its run.
-            for (seed in 1L..6L) {
+            for (seed in 1L..12L) {
                 val database = openDatabase(queryContext = dispatcher)
                 val user = RandomUser(this, database, dispatcher, Random(seed), counts)
                 repeat(3) {
@@ -82,6 +87,12 @@ class OrderRandomTest {
         /** The orders that were final and as at the exchange. They are not looked at again. */
         private val settled = mutableSetOf<String>()
 
+        /** All terms that the user has seen of each order. */
+        private val seen = mutableMapOf<String, MutableSet<OrderTerms>>()
+
+        /** The order of each amend that can be on its way now. */
+        private val amending = mutableListOf<String>()
+
         suspend fun startTheApp() {
             app = OrderApp(test, database, dispatcher, random.nextLong(), STOCKS)
             firstOrder = orders
@@ -110,6 +121,7 @@ class OrderRandomTest {
 
             // Some come at the same moment. All of them are drafted with what the user sees now.
             val now = check()
+            amending.clear()
             val requests = List(random.nextInt(1, 4)) { randomRequests(now) }.flatten()
             val callers = requests.map { test.launch { it() } }
             when (random.nextInt(8)) {
@@ -156,7 +168,7 @@ class OrderRandomTest {
                 )) {
                     val id = "${orders++}"
                     place(draft, id)
-                    amendNew(id, draft.copy(price = lower + upper - draft.price))
+                    amendNew(id, draft, draft.copy(price = lower + upper - draft.price))
                 }
             }
         }
@@ -181,6 +193,9 @@ class OrderRandomTest {
             // Throws when the account cannot have happened.
             val now = app.now()
             now.account.assertNothingIsLost()
+            for ((order) in now.orders) {
+                seen.getOrPut(order.clientOrderId.value) { mutableSetOf() } += order.terms
+            }
 
             val stored = database.orders.read()
             // The profit depends on it.
@@ -239,15 +254,17 @@ class OrderRandomTest {
                 .let { it.copy(lots = randomLots(it, now)) }
             val id = "${orders++}"
             val isAmended = random.nextInt(3) == 0
+            if (isAmended) amending += id
             return listOfNotNull(
                 { place(draft, id) },
-                suspend { amendNew(id, next) }.takeIf { isAmended },
+                suspend { amendNew(id, draft, next) }.takeIf { isAmended },
             )
         }
 
-        private suspend fun amendNew(id: String, next: OrderDraft.New) {
+        private suspend fun amendNew(id: String, first: OrderDraft.New, next: OrderDraft.New) {
             try {
-                count(next.side, "amend", app.amend(id, next.price, next.lots.value))
+                val shown = OrderTerms(Price(first.price), first.lots)
+                amend(id, next.side, shown, next.price, next.lots)
             } catch (_: IllegalArgumentException) {
                 // Right for an order with problems, because it was never stored.
                 assertNull(database.orders.find(orderId(id)))
@@ -261,7 +278,40 @@ class OrderRandomTest {
         private fun amend(order: Order, now: OrdersAndAccount): suspend () -> Unit {
             val price = randomPrice(order.code)
             val lots = randomLots(OrderDraft.Amend(order, price, order.lots), now)
-            return { order.count("amend", app.amend(order.clientOrderId.value, price, lots.value)) }
+            val id = order.clientOrderId.value
+            amending += id
+            // Sometimes the user has not looked at the order again.
+            val isOld = random.nextInt(3) == 0
+            val shown = if (isOld) seen.getValue(id).random(random) else order.terms
+            return { amend(id, order.side, shown, price, lots) }
+        }
+
+        private suspend fun amend(
+            id: String,
+            side: Side,
+            shown: OrderTerms,
+            price: Int,
+            lots: Lots,
+        ) {
+            val answer = app.amend(id, shown, price, lots.value)
+            count(side, "amend", answer)
+            // Another amend can have changed the order again.
+            if (amending.count { it == id } > 1) return
+            val now = checkNotNull(database.orders.find(orderId(id)))
+                .let { OrderTerms(it.limitPrice, it.lots) }
+            when (answer) {
+                is ChangedMeanwhile -> {
+                    assertEquals(now, answer.now)
+                    assertNotEquals(now, shown)
+                }
+
+                is Problems -> assertEquals(now, shown)
+
+                Accepted, FilledMeanwhile, is Refused ->
+                    assertEquals(app.exchange.termsBefore[orderId(id)], shown)
+
+                else -> Unit
+            }
         }
 
         /** Mostly all that the user can afford, because then a wrong hold shows at once. */
@@ -293,6 +343,7 @@ class OrderRandomTest {
             val name = when (answer) {
                 is Problems -> "Problems"
                 is Refused -> "Refused"
+                is ChangedMeanwhile -> "ChangedMeanwhile"
                 else -> "$answer"
             }
             counts.merge("$side $request $name", 1, Int::plus)
@@ -320,6 +371,7 @@ class OrderRandomTest {
                 "amend Accepted",
                 "amend Problems",
                 "amend FilledMeanwhile",
+                "amend ChangedMeanwhile",
                 "amend NotOpen",
                 "amend Refused",
                 "amend Unknown",

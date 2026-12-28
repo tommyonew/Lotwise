@@ -33,6 +33,7 @@ import dev.lotwise.core.data.FakeOrderRepository
 import dev.lotwise.core.data.FakeOrderRepository.Amended
 import dev.lotwise.core.data.OrderAnswer
 import dev.lotwise.core.data.RejectReason
+import dev.lotwise.core.data.terms
 import dev.lotwise.core.model.ClientOrderId
 import dev.lotwise.core.model.Lots
 import dev.lotwise.core.model.OrderState
@@ -87,7 +88,8 @@ class AmendTicketTest {
         compose.onNodeWithText(hint).assertDoesNotExist()
         compose.onNodeWithText("Change order").assertIsEnabled().performClick()
         compose.waitForIdle()
-        assertEquals(listOf(Amended(ClientOrderId("A"), 1_005, Lots(5))), orders.amended)
+        val amended = Amended(ClientOrderId("A"), terms(1_005, 10), 1_005, Lots(5))
+        assertEquals(listOf(amended), orders.amended)
         assertEquals(1, calls)
     }
 
@@ -138,7 +140,9 @@ class AmendTicketTest {
 
         compose.onNodeWithText("Change order").performClick()
         compose.waitForIdle()
-        assertEquals(listOf(Amended(ClientOrderId("A"), 1_010, Lots(12))), orders.amended)
+        val shown = second.second.placed.order.terms
+        val amended = Amended(ClientOrderId("A"), shown, 1_010, Lots(12))
+        assertEquals(listOf(amended), orders.amended)
     }
 
     @Test
@@ -154,6 +158,9 @@ class AmendTicketTest {
                 "The price was outside the daily limits. The order is as it was.",
             OrderAnswer.FilledMeanwhile to "The order has filled further in the meantime, so it " +
                 "was not changed. Check the numbers and try again.",
+            OrderAnswer.ChangedMeanwhile(terms(1_005, 1_000)) to "The order has changed in the " +
+                "meantime to 1.000 lots at Rp1.005, so your change was not sent. Check the " +
+                "numbers and try again.",
             OrderAnswer.NotOpen to
                 "The exchange could not change it, because it is no longer open.",
             OrderAnswer.NoConnection to
@@ -168,6 +175,14 @@ class AmendTicketTest {
             compose.onNodeWithText(text).assertIsDisplayed()
                 .assert(expectValue(LiveRegion, LiveRegionMode.Polite))
         }
+
+        // TalkBack gets the numbers as words.
+        orders.onAmend = { OrderAnswer.ChangedMeanwhile(terms(1_005, 1_000)) }
+        compose.onNodeWithText("Change order").performClick()
+        compose.onNodeWithContentDescription(
+            "The order has changed in the meantime to 1,000 lots at 1,005 rupiah, so your change " +
+                "was not sent. Check the numbers and try again.",
+        ).assertIsDisplayed().assert(expectValue(LiveRegion, LiveRegionMode.Polite))
 
         market.downSince.value = Instant.fromEpochSeconds(0)
         compose.onNodeWithText(
@@ -234,10 +249,16 @@ class AmendTicketTest {
 
     private fun assertNothingIsCutOff() {
         orders.set(buy("other"), buy("A", OrderState.Partial))
-        orders.onAmend = { OrderAnswer.Unknown }
+        orders.onAmend = { OrderAnswer.ChangedMeanwhile(terms(1_005, 50_000)) }
         show()
         compose.assertAllIsWhole("4 of 10 lots filled", "Change the price or the lots first.")
         compose.field("Lots").performTextReplacement("12")
+        compose.onNodeWithText("Change order").performClick()
+        compose.assertAllIsWhole(
+            "The order has changed in the meantime to 50.000 lots at Rp1.005, so your change was " +
+                "not sent. Check the numbers and try again.",
+        )
+        orders.onAmend = { OrderAnswer.Unknown }
         compose.onNodeWithText("Change order").performClick()
         market.downSince.value = Instant.fromEpochSeconds(0)
         compose.assertAllIsWhole("For the 8 lots that are left", "Change order")
