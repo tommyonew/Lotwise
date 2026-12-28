@@ -277,6 +277,7 @@ abstract class AppShellCases {
                 val end = width.dp - 48.dp
                 TABS.forEach { tab(it).assertBetween(40.dp, end) }
                 row("AMBRV").assertBetween(40.dp, end)
+                onNodeWithContentDescription("AMBRV in the watchlist").assertBetween(40.dp, end)
                 openStock("AMBRV")
                 onNodeWithContentDescription("Back").assertBetween(40.dp, end)
                 onNodeWithText("Buy").assertBetween(40.dp, end)
