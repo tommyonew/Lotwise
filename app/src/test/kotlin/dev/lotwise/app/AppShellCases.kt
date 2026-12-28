@@ -20,8 +20,12 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.test.core.app.ActivityScenario
 import dev.lotwise.core.data.FakeMarketRepository
 import dev.lotwise.core.data.FakeOrderRepository
+import dev.lotwise.core.data.MarketRepository
+import dev.lotwise.core.data.OrderRepository
 import dev.lotwise.core.data.PlacedOrder
 import dev.lotwise.core.data.PriceLevel
 import dev.lotwise.core.data.StockBook
@@ -47,7 +51,10 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.robolectric.RuntimeEnvironment
@@ -56,13 +63,19 @@ import org.robolectric.Shadows.shadowOf
 /** The real activity and the real screens, with a market and orders that do not move. */
 @OptIn(ExperimentalTestApi::class)
 abstract class AppShellCases {
-    // The app gets these two.
+    private val work = WatchedWork()
 
-    protected val market =
+    private val fakeMarket =
         FakeMarketRepository(STOCKS.map { stockInfo(it.code.value, it.name) }.toImmutableList())
             .apply { setPrices() }
 
-    protected val orders = FakeOrderRepository().apply { setOrders(emptyList()) }
+    private val fakeOrders = FakeOrderRepository().apply { setOrders(emptyList()) }
+
+    // The app gets these two.
+
+    protected val market: MarketRepository = WatchedMarket(fakeMarket, work)
+
+    protected val orders: OrderRepository = WatchedOrders(fakeOrders, work)
 
     @Test
     fun `a tapped price opens one ticket to buy at that price`() = appTest(PHONE) {
@@ -177,6 +190,9 @@ abstract class AppShellCases {
         tab("Orders").assertIsSelected()
         // Longer than a screen without a user keeps its data.
         shadowOf(activity!!.mainLooper).idleFor(Duration.ofSeconds(10))
+        // The real market forgets its prices when nobody collects them. Then the list would load
+        // again, and start from the top.
+        assertEquals(1, work.quoteCollectors.value)
         tab("Market").performClick()
         assertEquals(place, row("QUORB").getBoundsInRoot())
     }
@@ -184,7 +200,7 @@ abstract class AppShellCases {
     @Test
     fun `a new price does not compose the shell again`() = appTest(PHONE) {
         val runs = runsOfTheShell {
-            market.setQuote(AMBRV, stockQuote(1_080, reference = 1_070))
+            fakeMarket.setQuote(AMBRV, stockQuote(1_080, reference = 1_070))
             waitForIdle()
         }
         onNodeWithContentDescription("1,080 rupiah", substring = true).assertIsDisplayed()
@@ -193,7 +209,7 @@ abstract class AppShellCases {
 
     @Test
     fun `a stock from the portfolio opens in the portfolio`() = appTest(PHONE) {
-        orders.setOrders(
+        fakeOrders.setOrders(
             listOf(order(OrderState.Filled, filled = 10)),
             fills = listOf(Fill(ClientOrderId("1"), Price(1_070), Lots(10))),
         )
@@ -207,7 +223,7 @@ abstract class AppShellCases {
 
     @Test
     fun `a changed order closes its ticket and leaves the user in Orders`() = appTest(PHONE) {
-        orders.setOrders(listOf(order(OrderState.Open)))
+        fakeOrders.setOrders(listOf(order(OrderState.Open)))
         tab("Orders").performClick()
         onNodeWithContentDescription("Change the order to buy 10 lots of AMBRV").performClick()
         onNode(ticketTitled("Change order")).assertIsDisplayed()
@@ -215,8 +231,26 @@ abstract class AppShellCases {
         onNodeWithText("Change order").performScrollTo().performClick()
         onNode(isDialog()).assertDoesNotExist()
         tab("Orders").assertIsSelected()
-        assertEquals(listOf(Lots(12)), orders.amended.map { it.lots })
+        assertEquals(listOf(Lots(12)), fakeOrders.amended.map { it.lots })
     }
+
+    @Test
+    fun `a placed order is visible in Orders, also when the history was open there`() =
+        appTest(PHONE) {
+            tab("Orders").performClick()
+            onNodeWithText("History").performClick()
+            onNodeWithText("No finished orders yet").assertIsDisplayed()
+            tab("Market").performClick()
+            openStock("AMBRV")
+            onNodeWithText("Buy").performClick()
+            // The fake accepts an order, but does not add it by itself.
+            fakeOrders.setOrders(listOf(order(OrderState.Open)))
+            onNodeWithText("Buy 1 lot").performScrollTo().performClick()
+            onNode(isDialog()).assertDoesNotExist()
+            onNodeWithText("Open").assertIsSelected()
+            onNodeWithContentDescription("Change the order to buy 10 lots of AMBRV")
+                .assertIsDisplayed()
+        }
 
     @Test
     fun `nothing is behind the system bars, and the keyboard covers only the bar`() =
@@ -263,6 +297,30 @@ abstract class AppShellCases {
             onNodeWithText("Buy").performClick()
             onNodeWithText("Buy 1 lot").performScrollTo().assertIsDisplayed()
         }
+
+    @Test
+    fun `the work of the app runs while it is visible, and then the prices are saved`() = runTest {
+        ActivityScenario.launch(MainActivity::class.java).use { activity ->
+            work.running.first { it == listOf(ORDER_EVENTS, SESSION_ENDS) }
+            assertEquals(0, work.saves.value)
+
+            activity.moveToState(Lifecycle.State.CREATED)
+            work.running.first { it.isEmpty() }
+            work.saves.first { it == 1 }
+
+            activity.moveToState(Lifecycle.State.RESUMED)
+            work.running.first { it == listOf(ORDER_EVENTS, SESSION_ENDS) }
+        }
+    }
+
+    @Test
+    fun `an order event that cannot be stored does not go unnoticed`() {
+        work.failure = IllegalStateException("The disk is full")
+        val seen = assertThrows(IllegalStateException::class.java) {
+            appTest(PHONE) { waitForIdle() }
+        }
+        assertEquals("The disk is full", seen.message)
+    }
 
     @Test
     fun `pictures of the shell`() = inJakarta {

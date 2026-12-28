@@ -6,9 +6,17 @@ import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import dev.lotwise.core.data.ExchangeSeed
 import dev.lotwise.core.exchange.FaultControl
+import javax.inject.Qualifier
 import javax.inject.Singleton
 import kotlin.random.Random
 import kotlin.time.Clock
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+
+/** Marks the scope for work that goes on when the activity is gone. It ends with the process. */
+@Qualifier
+internal annotation class AppScope
 
 /**
  * What `:core:data` needs from outside. Nothing else in the app creates the real clock or picks the
@@ -30,4 +38,10 @@ internal object AppModule {
     @Provides
     @Singleton
     fun faults(clock: Clock): FaultControl = FaultControl(clock)
+
+    // A failure does not end the other work, but it ends the app like any other uncaught exception.
+    @Provides
+    @Singleton
+    @AppScope
+    fun scope(): CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 }

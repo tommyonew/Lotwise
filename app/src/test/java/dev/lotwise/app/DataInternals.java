@@ -10,13 +10,17 @@ import kotlinx.coroutines.CoroutineScope;
 /**
  * What a test has to end, because the app only ends it together with the process.
  *
- * <p>This is Java because both are internal to :core:data, and Kotlin does not let :app name them.
+ * <p>This is Java because some of it is internal to :core:data, and Kotlin does not let :app name
+ * that.
  */
 @EntryPoint
 @InstallIn(SingletonComponent.class)
 public interface DataInternals {
+    @AppScope
+    CoroutineScope appScope();
+
     @ProcessScope
-    CoroutineScope scope();
+    CoroutineScope dataScope();
 
     LotwiseDatabase database();
 

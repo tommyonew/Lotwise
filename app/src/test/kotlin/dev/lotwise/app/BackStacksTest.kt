@@ -118,6 +118,22 @@ class BackStacksTest {
     }
 
     @Test
+    fun `a placed order makes the first screen of Orders a new one, and nothing else does`() {
+        val inOrders = start.choose(Orders)
+        val ticket = inOrders.choose(Market).open(banka).open(buy)
+        val placed = ticket.showPlacedOrder(ticket.top.id)
+        assertNotEquals(inOrders.top.id, placed.top.id)
+        assertEquals(placed, placed.choose(Orders))
+
+        val change = placed.open(ChangeOrder("1"))
+        val ids = change.screens.map { it.id }
+        assertEquals(ids.distinct(), ids)
+        assertEquals(placed.screens, change.close(change.top.id).screens)
+        assertEquals(placed.screens, change.back().screens)
+        assertEquals(placed.screens, change.choose(Orders).screens)
+    }
+
+    @Test
     fun `an order that is placed after its ticket was closed changes nothing`() {
         val ticket = start.open(banka).open(buy)
         val closed = ticket.back()

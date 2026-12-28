@@ -141,7 +141,7 @@ class TestWindow(width: Dp) : WindowInfo {
 
 fun MainActivity.showAppIn(window: WindowInfo) = setContent {
     CompositionLocalProvider(LocalWindowInfo provides window) {
-        LotwiseTheme { LotwiseApp() }
+        LotwiseTheme { LotwiseApp(onDropLink = {}, onLoseNextReply = {}) }
     }
 }
 
@@ -151,7 +151,9 @@ fun endTheApp() = runTest {
         ApplicationProvider.getApplicationContext(),
         DataInternals::class.java,
     )
-    app.scope().coroutineContext.job.cancelAndJoin()
+    // In this order, because the app may still be saving the last prices.
+    app.appScope().coroutineContext.job.cancelAndJoin()
+    app.dataScope().coroutineContext.job.cancelAndJoin()
     app.closeDatabase()
 }
 

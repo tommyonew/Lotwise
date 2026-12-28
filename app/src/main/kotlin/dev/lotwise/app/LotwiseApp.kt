@@ -48,6 +48,7 @@ import androidx.navigation3.runtime.rememberDecoratedNavEntries
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import dev.lotwise.core.ui.LotwiseTheme
+import kotlin.time.Duration
 
 /** From this width of the window on, the tabs are in a rail and a ticket is a dialog (SPEC.md §7). */
 private val WideWindow = 600.dp
@@ -61,7 +62,7 @@ internal fun rememberIsWide(): State<Boolean> {
 
 /** The whole app: the tabs and the screens that are open in them. */
 @Composable
-fun LotwiseApp() {
+fun LotwiseApp(onDropLink: (Duration) -> Unit, onLoseNextReply: () -> Unit) {
     var stacks by rememberSerializable { mutableStateOf(BackStacks()) }
     val isWide by rememberIsWide()
     AppFrame(stacks.tab, isWide, onTabClick = { stacks = stacks.choose(it) }) { contentPadding ->
