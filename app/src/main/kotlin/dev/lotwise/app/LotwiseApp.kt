@@ -74,6 +74,8 @@ fun LotwiseApp(onDropLink: (Duration) -> Unit, onLoseNextReply: () -> Unit) {
                 onOpen = { stacks = stacks.open(it, from = open.id) },
                 onClose = { stacks = stacks.close(open.id) },
                 onPlaced = { stacks = stacks.showPlacedOrder(open.id) },
+                onDropLink = onDropLink,
+                onLoseNextReply = onLoseNextReply,
             )
         }
         // Of all tabs, so that a hidden one keeps its view models and its scroll places.

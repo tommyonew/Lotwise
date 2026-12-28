@@ -9,7 +9,7 @@ enum class AppTab { Market, Orders, Portfolio }
 /** What can be open. It has plain texts and numbers, because the types of the model cannot be saved. */
 @Serializable
 sealed interface Screen {
-    /** What a tab starts with. It never closes. */
+    /** What a tab starts with. Back does not close it. */
     @Serializable
     data object First : Screen
 
@@ -78,11 +78,15 @@ data class BackStacks(
         return copy(screens = screens.filterNot { it.tab == closed.tab && it.id >= id })
     }
 
-    /** The order of the ticket with this [id] is placed, and the user sees it in Orders. */
-    fun showPlacedOrder(id: Int): BackStacks = if (screens.any { it.id == id }) {
-        close(id).toFirst(AppTab.Orders).show(AppTab.Orders)
-    } else {
-        this
+    /**
+     * The order of the ticket with this [id] is placed, and the user sees it in Orders. The first
+     * screen there is a new one, because the old one may still show the history.
+     */
+    fun showPlacedOrder(id: Int): BackStacks {
+        if (screens.none { it.id == id }) return this
+        val otherTabs = close(id).screens.filter { it.tab != AppTab.Orders }
+        val first = OpenScreen(nextId, AppTab.Orders, Screen.First)
+        return copy(screens = otherTabs + first, nextId = nextId + 1).show(AppTab.Orders)
     }
 
     private fun toFirst(tab: AppTab) =

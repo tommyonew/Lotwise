@@ -23,6 +23,7 @@ import dev.lotwise.feature.stock.StockScreen
 import dev.lotwise.feature.trade.AmendTicket
 import dev.lotwise.feature.trade.OrderTicket
 import dev.lotwise.feature.trade.OrdersScreen
+import kotlin.time.Duration
 
 /** The screen of a feature. This is where a tap in one feature opens another one (SPEC.md D-05). */
 @Composable
@@ -32,6 +33,8 @@ internal fun ScreenContent(
     onOpen: (Screen) -> Unit,
     onClose: () -> Unit,
     onPlaced: () -> Unit,
+    onDropLink: (Duration) -> Unit,
+    onLoseNextReply: () -> Unit,
 ) {
     val onStockClick = { code: StockCode -> onOpen(Screen.Stock(code.value)) }
     when (val screen = open.screen) {
@@ -45,9 +48,8 @@ internal fun ScreenContent(
 
             AppTab.Portfolio -> PortfolioScreen(
                 onStockClick = onStockClick,
-                // Still without the fault control, so the debug menu does nothing yet.
-                onDropLink = {},
-                onLoseNextReply = {},
+                onDropLink = onDropLink,
+                onLoseNextReply = onLoseNextReply,
                 contentPadding = contentPadding,
             )
         }
