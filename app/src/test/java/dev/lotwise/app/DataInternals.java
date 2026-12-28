@@ -20,9 +20,7 @@ public interface DataInternals {
 
     LotwiseDatabase database();
 
-    default void closeDatabase() throws ReflectiveOperationException {
-        Object database = database();
-        // By name, because the method comes from Room, and :app does not compile against Room.
-        database.getClass().getMethod("close").invoke(database);
+    default void closeDatabase() {
+        database().close();
     }
 }

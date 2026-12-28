@@ -51,6 +51,8 @@ dependencies {
     testImplementation(testFixtures(project(":core:data")))
     testImplementation(testFixtures(project(":core:exchange")))
     testImplementation(testFixtures(project(":core:model")))
+    // The tests end the database or replace it. Its type comes from Room.
+    testImplementation(libs.androidx.room3.runtime)
     testImplementation(libs.hilt.android.testing)
     kspTest(libs.hilt.compiler)
 }

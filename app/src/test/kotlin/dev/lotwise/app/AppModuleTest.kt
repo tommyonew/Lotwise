@@ -16,9 +16,7 @@ import dev.lotwise.core.exchange.FaultControl
 import dev.lotwise.core.model.Rupiah
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.hours
-import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.job
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -53,16 +51,8 @@ class AppModuleTest {
         EntryPoints.get(ApplicationProvider.getApplicationContext(), Graph::class.java)
     }
 
-    /** Without this, the exchange would run on during the tests after this one. */
     @After
-    fun endTheExchangeAndTheDatabase() = runTest {
-        val started = EntryPoints.get(
-            ApplicationProvider.getApplicationContext(),
-            DataInternals::class.java,
-        )
-        started.scope().coroutineContext.job.cancelAndJoin()
-        started.closeDatabase()
-    }
+    fun end() = endTheApp()
 
     @Test
     fun `there is one market repository, and it has a live quote of every stock`() = runTest {

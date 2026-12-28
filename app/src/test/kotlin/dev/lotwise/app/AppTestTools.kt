@@ -1,0 +1,179 @@
+package dev.lotwise.app
+
+import androidx.activity.ComponentDialog
+import androidx.activity.compose.setContent
+import androidx.compose.runtime.Composer
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.CompositionTracer
+import androidx.compose.runtime.InternalComposeTracingApi
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.ViewRootForTest
+import androidx.compose.ui.platform.WindowInfo
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.AndroidComposeUiTest
+import androidx.compose.ui.test.ComposeUiTestConfig
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.v2.runAndroidComposeUiTest
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsCompat.Type
+import androidx.test.core.app.ApplicationProvider
+import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
+import com.github.takahirom.roborazzi.captureScreenRoboImage
+import dagger.hilt.EntryPoints
+import dev.lotwise.core.ui.LotwiseTheme
+import kotlin.time.Duration.Companion.minutes
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.job
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertTrue
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.shadows.ShadowDialog
+
+const val PHONE = "w360dp-h800dp"
+
+val TABS = listOf("Market", "Orders", "Portfolio")
+
+val IS_TAB = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)
+
+@OptIn(ExperimentalTestApi::class)
+typealias AppTest = AndroidComposeUiTest<MainActivity>
+
+/** Starts the real activity in a window of the size [window]. */
+@OptIn(ExperimentalTestApi::class)
+fun appTest(window: String, fontScale: Float = 1f, block: suspend AppTest.() -> Unit) {
+    RuntimeEnvironment.setQualifiers(window)
+    RuntimeEnvironment.setFontScale(fontScale)
+    // The first test of a process can take more than the usual minute while other builds run.
+    val config = ComposeUiTestConfig(testTimeout = 5.minutes)
+    runAndroidComposeUiTest(MainActivity::class.java, config, block)
+}
+
+/** Orders has tabs of its own, with other names. */
+fun AppTest.tab(name: String) = onNode(hasText(name) and IS_TAB)
+
+fun isRow(code: String) = hasContentDescription("$code, ", substring = true) and hasClickAction()
+
+fun AppTest.row(code: String) = onNode(isRow(code))
+
+fun AppTest.openStock(code: String) = row(code).performClick()
+
+/** Goes to the window on top, as Android does it. */
+fun AppTest.back() = runOnUiThread {
+    val dialog = ShadowDialog.getLatestDialog()?.takeIf { it.isShowing } as ComponentDialog?
+    (dialog?.onBackPressedDispatcher ?: activity!!.onBackPressedDispatcher).onBackPressed()
+}
+
+fun ticketTitled(title: String) = SemanticsMatcher.expectValue(SemanticsProperties.PaneTitle, title)
+
+fun field(label: String) = hasSetTextAction() and hasText(label)
+
+fun SemanticsNodeInteraction.assertInput(text: String) = assert(
+    SemanticsMatcher("Has the input $text") {
+        it.config[SemanticsProperties.EditableText].text == text
+    },
+)
+
+/** Two taps that are so quick that nothing is drawn in between. */
+fun SemanticsNodeInteraction.clickTwice() = performSemanticsAction(SemanticsActions.OnClick) {
+    it()
+    it()
+}
+
+fun SemanticsNodeInteraction.assertEndsAbove(line: Dp) {
+    val bounds = getBoundsInRoot()
+    assertTrue("$bounds is not above $line", bounds.bottom <= line && bounds.top >= 0.dp)
+}
+
+/** captureScreen of :core:ui cannot do it, because the screens need an activity with Hilt. */
+@OptIn(ExperimentalRoborazziApi::class)
+fun AppTest.capture(name: String) {
+    waitForIdle()
+    // Android sometimes throws away what Compose has drawn, and then the window is empty.
+    onAllNodes(isRoot()).fetchSemanticsNodes().forEach {
+        (it.root as ViewRootForTest).view.invalidate()
+    }
+    captureScreenRoboImage("$name.png")
+}
+
+/** What the system covers of every window, in dp. */
+fun AppTest.setInsets(top: Int = 0, bottom: Int = 0, keyboard: Int = 0) {
+    waitForIdle()
+    val views = onAllNodes(isRoot()).fetchSemanticsNodes()
+        .map { (it.root as ViewRootForTest).view.rootView }
+    val density = views.first().resources.displayMetrics.density
+    fun px(dp: Int) = (dp * density).toInt()
+    val insets = WindowInsetsCompat.Builder()
+        .setInsets(Type.statusBars(), Insets.of(0, px(top), 0, 0))
+        .setInsets(Type.navigationBars(), Insets.of(0, 0, 0, px(bottom)))
+        .setInsets(Type.ime(), Insets.of(0, 0, 0, px(keyboard)))
+        .setVisible(Type.ime(), keyboard > 0)
+        .build()
+    runOnUiThread { views.forEach { ViewCompat.dispatchApplyWindowInsets(it, insets) } }
+}
+
+/** A window that gets another [width] while the activity goes on. */
+class TestWindow(width: Dp) : WindowInfo {
+    var width by mutableStateOf(width)
+    override val isWindowFocused = true
+    override val containerDpSize get() = DpSize(width, 800.dp)
+}
+
+fun MainActivity.showAppIn(window: WindowInfo) = setContent {
+    CompositionLocalProvider(LocalWindowInfo provides window) {
+        LotwiseTheme { LotwiseApp() }
+    }
+}
+
+/** Ends what the app only ends together with the process. It would run on in the next tests. */
+fun endTheApp() = runTest {
+    val app = EntryPoints.get(
+        ApplicationProvider.getApplicationContext(),
+        DataInternals::class.java,
+    )
+    app.scope().coroutineContext.job.cancelAndJoin()
+    app.closeDatabase()
+}
+
+/** The composable functions of :app that run during the [block]. The Compose compiler names them. */
+@OptIn(InternalComposeTracingApi::class)
+fun runsOfTheShell(block: () -> Unit): List<String> {
+    val runs = mutableListOf<String>()
+    Composer.setTracer(
+        object : CompositionTracer {
+            override fun isTraceInProgress() = true
+
+            override fun traceEventStart(key: Int, dirty1: Int, dirty2: Int, info: String) {
+                if (info.startsWith("dev.lotwise.app.")) runs += info
+            }
+
+            override fun traceEventEnd() = Unit
+        },
+    )
+    try {
+        block()
+    } finally {
+        Composer.setTracer(null)
+    }
+    return runs
+}

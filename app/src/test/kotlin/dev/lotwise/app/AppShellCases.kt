@@ -1,0 +1,345 @@
+package dev.lotwise.app
+
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertWidthIsEqualTo
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.unit.dp
+import dev.lotwise.core.data.FakeMarketRepository
+import dev.lotwise.core.data.FakeOrderRepository
+import dev.lotwise.core.data.PlacedOrder
+import dev.lotwise.core.data.PriceLevel
+import dev.lotwise.core.data.StockBook
+import dev.lotwise.core.data.StockCandle
+import dev.lotwise.core.data.StockQuote
+import dev.lotwise.core.data.stockDetails
+import dev.lotwise.core.data.stockInfo
+import dev.lotwise.core.data.stockQuote
+import dev.lotwise.core.exchange.STOCKS
+import dev.lotwise.core.model.ClientOrderId
+import dev.lotwise.core.model.Fill
+import dev.lotwise.core.model.Lots
+import dev.lotwise.core.model.Order
+import dev.lotwise.core.model.OrderState
+import dev.lotwise.core.model.Price
+import dev.lotwise.core.model.Rupiah
+import dev.lotwise.core.model.Side
+import dev.lotwise.core.model.StockCode
+import java.time.Duration
+import java.util.TimeZone
+import kotlin.math.abs
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Instant
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toImmutableList
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+
+/** The real activity and the real screens, with a market and orders that do not move. */
+@OptIn(ExperimentalTestApi::class)
+abstract class AppShellCases {
+    // The app gets these two.
+
+    protected val market =
+        FakeMarketRepository(STOCKS.map { stockInfo(it.code.value, it.name) }.toImmutableList())
+            .apply { setPrices() }
+
+    protected val orders = FakeOrderRepository().apply { setOrders(emptyList()) }
+
+    @Test
+    fun `a tapped price opens one ticket to buy at that price`() = appTest(PHONE) {
+        openStock("AMBRV")
+        val bid = onNodeWithContentDescription("Bid, 1,065 rupiah, 20 lots").performScrollTo()
+        // Two taps before anything can be drawn.
+        bid.clickTwice()
+        onNode(ticketTitled("New order")).assertIsDisplayed()
+        onNode(field("Price")).assertInput("1065")
+        onNodeWithText("Buy 1 lot").assertExists()
+
+        back()
+        onNode(isDialog()).assertDoesNotExist()
+        onNodeWithContentDescription("Back").clickTwice()
+        row("AMBRV").assertIsDisplayed()
+        onNodeWithContentDescription("Back").assertDoesNotExist()
+    }
+
+    @Test
+    fun `the button Sell opens a ticket to sell at the last price`() = appTest(PHONE) {
+        openStock("AMBRV")
+        onNodeWithText("Sell").performClick()
+        onNode(field("Price")).assertInput("1075")
+        onNodeWithText("Sell 1 lot").assertExists()
+    }
+
+    @Test
+    fun `under 600 dp there is a bottom bar, and the ticket is a sheet`() =
+        appTest("w599dp-h800dp") {
+            val tabs = TABS.map { tab(it).getBoundsInRoot() }
+            assertEquals(1, tabs.map { it.top }.distinct().size)
+            assertEquals(800.dp, tabs.first().bottom)
+
+            openStock("AMBRV")
+            onNodeWithText("Buy").performClick()
+            onNodeWithContentDescription("Close sheet").performTouchInput { click(topCenter) }
+            onNode(isDialog()).assertDoesNotExist()
+
+            onNodeWithText("Buy").performClick()
+            onNode(ticketTitled("New order")).performTouchInput { swipeDown() }
+            onNode(isDialog()).assertDoesNotExist()
+            onNodeWithContentDescription("Back").assertIsDisplayed()
+        }
+
+    @Test
+    fun `from 600 dp on there is a rail, and the ticket is a dialog`() = appTest("w600dp-h800dp") {
+        val tabs = TABS.map { tab(it).getBoundsInRoot() }
+        assertEquals(1, tabs.map { it.left }.distinct().size)
+        assertTrue(tabs[0].bottom <= tabs[1].top && tabs[1].bottom <= tabs[2].top)
+
+        openStock("AMBRV")
+        onNodeWithText("Buy").performClick()
+        onNodeWithContentDescription("Close sheet").assertDoesNotExist()
+        onNode(ticketTitled("New order")).assertWidthIsEqualTo(480.dp)
+        onNode(isDialog()).performTouchInput { click(topLeft) }
+        onNode(isDialog()).assertDoesNotExist()
+        onNodeWithContentDescription("Back").assertIsDisplayed()
+    }
+
+    @Test
+    fun `what is typed in a ticket stays when the window gets wider or smaller`() = appTest(PHONE) {
+        // Android does not always make a new activity for it.
+        val window = TestWindow(width = 599.dp)
+        runOnUiThread { activity!!.showAppIn(window) }
+        openStock("AMBRV")
+        onNodeWithText("Buy").performClick()
+        onNode(field("Lots")).performTextReplacement("25")
+        window.width = 600.dp
+        onNodeWithContentDescription("Close sheet").assertDoesNotExist()
+        onNodeWithText("Buy 25 lots").assertExists()
+        window.width = 599.dp
+        onNodeWithContentDescription("Close sheet").assertExists()
+        onNodeWithText("Buy 25 lots").assertExists()
+    }
+
+    @Test
+    fun `a new activity has the same screens open, with what was typed`() = appTest(PHONE) {
+        openStock("AMBRV")
+        onNodeWithText("Buy").performClick()
+        onNode(field("Lots")).performTextReplacement("25")
+        RuntimeEnvironment.setQualifiers("w800dp-h360dp-land")
+        runOnUiThread { activity!!.recreate() }
+        onNodeWithContentDescription("Close sheet").assertDoesNotExist()
+        onNodeWithText("Buy 25 lots").assertExists()
+        // In the moment before the window of the ticket is there, back goes to the activity.
+        runOnUiThread { activity!!.onBackPressedDispatcher.onBackPressed() }
+        onNode(isDialog()).assertDoesNotExist()
+        onNodeWithContentDescription("Back").performClick()
+        row("AMBRV").assertIsDisplayed()
+    }
+
+    @Test
+    fun `the tabs say what they are, and a hidden one stays as it is`() = appTest(PHONE) {
+        TABS.forEach { tab(it).assertIsDisplayed() }
+        tab("Market").assertIsSelected()
+        tab("Orders").assertIsNotSelected()
+        onNode(hasScrollToIndexAction()).performScrollToNode(isRow("QUORB"))
+        val place = row("QUORB").getBoundsInRoot()
+
+        tab("Orders").performClick()
+        onNodeWithText("No open orders").assertIsDisplayed()
+        tab("Orders").assertIsSelected()
+        // Longer than a screen without a user keeps its data.
+        shadowOf(activity!!.mainLooper).idleFor(Duration.ofSeconds(10))
+        tab("Market").performClick()
+        assertEquals(place, row("QUORB").getBoundsInRoot())
+    }
+
+    @Test
+    fun `a new price does not compose the shell again`() = appTest(PHONE) {
+        val runs = runsOfTheShell {
+            market.setQuote(AMBRV, stockQuote(1_080, reference = 1_070))
+            waitForIdle()
+        }
+        onNodeWithContentDescription("1,080 rupiah", substring = true).assertIsDisplayed()
+        assertEquals(emptyList<String>(), runs)
+    }
+
+    @Test
+    fun `a stock from the portfolio opens in the portfolio`() = appTest(PHONE) {
+        orders.setOrders(
+            listOf(order(OrderState.Filled, filled = 10)),
+            fills = listOf(Fill(ClientOrderId("1"), Price(1_070), Lots(10))),
+        )
+        tab("Portfolio").performClick()
+        openStock("AMBRV")
+        onNodeWithContentDescription("Back").assertIsDisplayed()
+        tab("Portfolio").assertIsSelected()
+        back()
+        onNodeWithText("Positions").assertIsDisplayed()
+    }
+
+    @Test
+    fun `a changed order closes its ticket and leaves the user in Orders`() = appTest(PHONE) {
+        orders.setOrders(listOf(order(OrderState.Open)))
+        tab("Orders").performClick()
+        onNodeWithContentDescription("Change the order to buy 10 lots of AMBRV").performClick()
+        onNode(ticketTitled("Change order")).assertIsDisplayed()
+        onNode(field("Lots")).performTextReplacement("12")
+        onNodeWithText("Change order").performScrollTo().performClick()
+        onNode(isDialog()).assertDoesNotExist()
+        tab("Orders").assertIsSelected()
+        assertEquals(listOf(Lots(12)), orders.amended.map { it.lots })
+    }
+
+    @Test
+    fun `nothing is behind the system bars, and the keyboard covers only the bar`() =
+        appTest(PHONE) {
+            openStock("AMBRV")
+            setInsets(top = 24, bottom = 48)
+            assertTrue(onNodeWithContentDescription("Back").getBoundsInRoot().top >= 24.dp)
+            val bar = tab("Market").getBoundsInRoot()
+            assertEquals(752.dp, bar.bottom)
+            assertTrue(onNodeWithText("Buy").getBoundsInRoot().bottom <= bar.top)
+
+            setInsets(top = 24, bottom = 48, keyboard = 300)
+            assertEquals(bar, tab("Market").getBoundsInRoot())
+            val buy = onNodeWithText("Buy").getBoundsInRoot()
+            assertTrue("$buy", buy.bottom in 480.dp..500.dp)
+        }
+
+    @Test
+    fun `the keyboard hides neither the field nor the button of a ticket`() {
+        // In the sheet and in the dialog of a phone.
+        for ((window, height) in listOf(PHONE to 800, "w640dp-h360dp-land" to 360)) {
+            appTest(window) {
+                openStock("AMBRV")
+                onNodeWithText("Buy").performClick()
+                setInsets(keyboard = 200)
+                val visible = height.dp - 200.dp
+                onNode(field("Lots")).performScrollTo().performClick()
+                onNode(field("Lots")).assertEndsAbove(visible)
+                onNodeWithText("Buy 1 lot").performScrollTo().assertEndsAbove(visible)
+            }
+        }
+    }
+
+    @Test
+    fun `a low window with large text can still be used`() =
+        appTest("w640dp-h360dp-land", fontScale = 2f) {
+            tab("Portfolio").performScrollTo().performClick()
+            onNodeWithText("Total value").assertIsDisplayed()
+            tab("Orders").performScrollTo().performClick()
+            onNodeWithText("No open orders").performScrollTo().assertIsDisplayed()
+            tab("Market").performScrollTo().performClick()
+            onNode(hasScrollToIndexAction()).performScrollToNode(isRow("AMBRV"))
+            openStock("AMBRV")
+            onNodeWithText("Buy").performClick()
+            onNodeWithText("Buy 1 lot").performScrollTo().assertIsDisplayed()
+        }
+
+    @Test
+    fun `pictures of the shell`() = inJakarta {
+        for ((suffix, window) in PICTURES) {
+            appTest(window, fontScale = if (suffix == "large-text") 2f else 1f) {
+                capture("shell-$suffix")
+                openStock("AMBRV")
+                capture("shell-stock-$suffix")
+                onNodeWithText("Buy").performClick()
+                capture("shell-ticket-$suffix")
+            }
+        }
+    }
+
+    /** The chart shows the time of the phone, which is that of this computer. */
+    private fun inJakarta(block: () -> Unit) {
+        val original = TimeZone.getDefault()
+        TimeZone.setDefault(TimeZone.getTimeZone("Asia/Jakarta"))
+        try {
+            block()
+        } finally {
+            TimeZone.setDefault(original)
+        }
+    }
+
+    /** To buy 10 lots at 1,070 rupiah. A lot has 100 shares. */
+    private fun order(state: OrderState, filled: Int = 0) = Order(
+        clientOrderId = ClientOrderId("1"),
+        code = AMBRV,
+        side = Side.Buy,
+        limitPrice = Price(1_070),
+        lots = Lots(10),
+        filledLots = Lots(filled),
+        filledValue = Rupiah(filled * 107_000L),
+        state = state,
+    ).let { PlacedOrder(it, createdAt = TRADING_TIME, rejectReason = null) }
+
+    /** One step above or below the previous close. Only the first stock has a book and a chart. */
+    private fun FakeMarketRepository.setPrices() {
+        STOCKS.forEachIndexed { index, stock ->
+            val start = stock.startPrice
+            val price = if (index % 3 == 0) start.stepDown() else start.stepUp()
+            setQuote(stock.code, stockQuote(price.value, reference = start.value))
+        }
+        val book = StockBook(
+            bids = persistentListOf(level(1_070, 10), level(1_065, 20)),
+            offers = persistentListOf(level(1_075, 30), level(1_080, 40)),
+        )
+        // The prices of the candles.
+        val quote = StockQuote(
+            price = Price(1_075),
+            reference = Price(1_070),
+            open = Price(1_115),
+            high = Price(1_155),
+            low = Price(1_060),
+            value = Rupiah(0),
+        )
+        setStock(AMBRV, stockDetails(quote, book))
+        setCandles(AMBRV, List(60) { candle(it) })
+    }
+
+    private fun level(price: Int, lots: Int) = PriceLevel(Price(price), Lots(lots))
+
+    /** Two waves of different length, so that the chart looks like one. */
+    private fun candle(number: Int): StockCandle {
+        fun price(number: Int) = 1_090 + (abs(number % 24 - 12) - abs(number % 14 - 7)) * 5
+        val (open, close) = price(number - 1) to price(number)
+        return StockCandle(
+            start = TRADING_TIME + (number * 10).seconds,
+            open = Price(open),
+            high = Price(maxOf(open, close) + number % 3 * 5),
+            low = Price(minOf(open, close) - number % 2 * 5),
+            close = Price(close),
+            lots = Lots(number * 37 % 90),
+        )
+    }
+
+    private companion object {
+        val AMBRV = StockCode("AMBRV")
+
+        /** 10:32:00 in Jakarta. */
+        val TRADING_TIME = Instant.parse("2026-12-28T03:32:00Z")
+
+        /** The four that SPEC.md §9 asks for, as in captureScreen of :core:ui. */
+        val PICTURES = mapOf(
+            "phone-light" to "w360dp-h800dp-port-notnight-xhdpi",
+            "phone-dark" to "w360dp-h800dp-port-night-xhdpi",
+            "tablet" to "w1280dp-h800dp-land-notnight-hdpi",
+            "large-text" to "w360dp-h800dp-port-notnight-xhdpi",
+        )
+    }
+}
