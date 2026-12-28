@@ -120,6 +120,8 @@ S21 waits for S20. S22 to S27 can be built and reviewed meanwhile, but not merge
 
 ## S19a 2026-12-27
 
+**Decided** on 2026-12-28 by the human: A. It is slice S19b in `PLAN.md`.
+
 Not blocked, and no slice waits for this. The gate can still fail by chance in `:core:data`, and the fix
 is in `build-logic`, which no open slice owns.
 
@@ -153,6 +155,8 @@ Until then, the lead runs `kspDebugUnitTestKotlin hiltJavaCompileDebugUnitTest` 
 each gate on `main`. The gate then finds that code finished, and every check still runs.
 
 ## S26 2026-12-27
+
+**Decided** on 2026-12-28 by the human: A. It is slice S26a in `PLAN.md`, and the rule is in SPEC.md §4.5.
 
 S26 is merged. This question is from its review and blocks nothing.
 

@@ -175,6 +175,7 @@ Two properties always hold, and property tests check them:
 - The new total lots must be more than the lots already filled.
 - For checks 4 and 5, the order's own hold counts as available, because the amend replaces it. Without this rule the user cannot raise an order that uses all their cash.
 - The amend is sent with the filled lots that the check used. If the order has filled further in the meantime, the exchange refuses the amend (§5.3). The app then shows the new fill, and the user can try again.
+- The amend also carries the price and the lots of the order that the ticket has shown. If the order has others by then, the app sends nothing, and the ticket shows the new numbers.
 
 ### 4.6 Order states
 

@@ -104,6 +104,9 @@ How to read a slice:
 - [x] **S19a [agent] Repositories in the app.** After: S18. Owns: `:app`. Spec: D-09, §5.5. Added on 2026-12-27, see S20 in `NOTES.md`.
   - Test first: with the real Hilt wiring, both repositories can be created, there is one `Clock` and one `FaultControl` for the whole app, and a repository notices when that `FaultControl` drops the link.
   - Done when: they pass, and only one module of `:app` creates the real clock and picks the real seed.
+- [ ] **S19b [agent] Lint waits for generated code in every module.** After: S19a, S28. Owns: `build-logic`, and in `:app` only `build.gradle.kts`. Added on 2026-12-28, see S19a in `NOTES.md`.
+  - Test first: in an Android library and in an app, lint of the unit tests must run after the KSP and Hilt tasks that generate code for them.
+  - Done when: it passes, the block in `app/build.gradle.kts` is gone, and `:core:data` passes lint 10 times in a row with a delayed KSP.
 - [x] **S19 [agent] Theme and shared components.** After: S05. Owns: `:core:ui`. Spec: D-13, D-15, §9 accessibility.
   - Test first: the formats `Rp1.001.500`, `+1,25%` and `−0,50%`. The change text says "up 1.25 percent" to TalkBack.
   - Done when: they pass, and screenshots of the shared components exist in light, dark and 200% text.
@@ -128,6 +131,9 @@ How to read a slice:
 - [x] **S26 [agent] Orders.** After: S18, S25. Owns: `:feature:trade`. Spec: §7 Orders.
   - Test first: Open and History tabs, cancel with a confirmation, amend that opens the ticket filled in, and the text "Checking with the exchange" for an unknown result.
   - Done when: they pass, and a partly filled order shows filled and total lots.
+- [ ] **S26a [agent] [money] An amend knows the order that the ticket has shown.** After: S26, S28. Owns: `:core:data`, `:feature:trade`. Spec: §4.5, §6 `OrderRepository`, §7 Orders. Added on 2026-12-28, see S26 in `NOTES.md`.
+  - Test first: the example in `NOTES.md`. The second ticket has shown 10 lots, the order has 5 by then, so nothing is sent. The same for a price that has changed.
+  - Done when: they pass, the ticket then shows the new numbers and says why, and a second try with them is sent.
 - [x] **S27 [agent] Portfolio.** After: S18, S19, S19a. Owns: `:feature:portfolio`. Spec: §7 Portfolio, §5.5.
   - Test first: total value, both cash figures and both profits for a hand-computed account, updating when a price changes.
   - Done when: they pass, the debug build has the "Connection" menu, and a test in `testReleaseUnitTest` shows that the release variant does not contain it. The menu only takes callbacks, because a feature may not depend on `:core:exchange`. S28 connects them to `FaultControl`.
