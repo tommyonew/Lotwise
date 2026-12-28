@@ -1,5 +1,6 @@
 package dev.lotwise.app
 
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
@@ -14,6 +15,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
@@ -259,7 +261,8 @@ abstract class AppShellCases {
                 capture("shell-$suffix")
                 openStock("AMBRV")
                 capture("shell-stock-$suffix")
-                onNodeWithText("Buy").performClick()
+                // Not by touch: beside a dialog, the wave in the button would be in the picture.
+                onNodeWithText("Buy").performSemanticsAction(SemanticsActions.OnClick)
                 capture("shell-ticket-$suffix")
             }
         }
