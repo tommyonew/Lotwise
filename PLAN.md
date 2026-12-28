@@ -104,7 +104,7 @@ How to read a slice:
 - [x] **S19a [agent] Repositories in the app.** After: S18. Owns: `:app`. Spec: D-09, §5.5. Added on 2026-12-27, see S20 in `NOTES.md`.
   - Test first: with the real Hilt wiring, both repositories can be created, there is one `Clock` and one `FaultControl` for the whole app, and a repository notices when that `FaultControl` drops the link.
   - Done when: they pass, and only one module of `:app` creates the real clock and picks the real seed.
-- [ ] **S19b [agent] Lint waits for generated code in every module.** After: S19a, S28. Owns: `build-logic`, and in `:app` only `build.gradle.kts`. Added on 2026-12-28, see S19a in `NOTES.md`.
+- [x] **S19b [agent] Lint waits for generated code in every module.** After: S19a, S28. Owns: `build-logic`, and in `:app` only `build.gradle.kts`. Added on 2026-12-28, see S19a in `NOTES.md`.
   - Test first: in an Android library and in an app, lint of the unit tests must run after the KSP and Hilt tasks that generate code for them.
   - Done when: it passes, the block in `app/build.gradle.kts` is gone, and `:core:data` passes lint 10 times in a row with a delayed KSP.
 - [x] **S19 [agent] Theme and shared components.** After: S05. Owns: `:core:ui`. Spec: D-13, D-15, §9 accessibility.

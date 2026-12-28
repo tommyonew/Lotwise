@@ -18,6 +18,9 @@ internal val BYTECODE = JavaVersion.VERSION_17
 private const val BUILD_LOGIC_TEST = ":build-logic:test"
 private val ROBORAZZI_COPY_TASK = Regex("(finalizeTest|restoreOutputDir)Roborazzi.*")
 private val ROBORAZZI_RECORD_TASK = Regex("(record|verifyAndRecord)Roborazzi.+")
+private val LINT_OF_TESTS = Regex("lintAnalyze.+(UnitTest|AndroidTest)")
+private val GENERATOR_FOR_UNIT_TESTS =
+    Regex("ksp.+UnitTestKotlin|hilt(AggregateDeps|JavaCompile).+UnitTest")
 
 /** What every Android module shares. `:app` calls it too, because it is not a library. */
 fun Project.configureAndroid(android: CommonExtension) {
@@ -39,9 +42,21 @@ fun Project.configureAndroid(android: CommonExtension) {
         "testImplementation"(libs["androidx-test-junit"])
         "testImplementation"(libs["robolectric"])
     }
+    letLintWaitForGeneratedCode()
 
     pluginManager.withPlugin("org.jetbrains.kotlin.plugin.compose") { configureCompose(android) }
     pluginManager.withPlugin("io.github.takahirom.roborazzi") { configureScreenshots() }
+}
+
+/**
+ * Lint of the tests also reads the Java code that KSP and Hilt generate for the unit tests, but the
+ * Android plugin does not tell Gradle about it. Without this order, one of them can rewrite that
+ * code while lint reads it, and lint then fails because a file is gone.
+ */
+private fun Project.letLintWaitForGeneratedCode() {
+    tasks.named { LINT_OF_TESTS.matches(it) }.configureEach {
+        mustRunAfter(tasks.named { GENERATOR_FOR_UNIT_TESTS.matches(it) })
+    }
 }
 
 private fun Project.configureCompose(android: CommonExtension) {
