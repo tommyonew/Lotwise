@@ -471,6 +471,7 @@ class AmendViewModelTest {
             viewModel.typeLots("12")
             place(OrderAnswer.Unknown)
             orders.set(own(1_010, 10))
+            assertEquals("1010" to "12", digits)
             place(arrived)
             assertTrue(state.isFinished)
         }
