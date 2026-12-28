@@ -56,12 +56,3 @@ dependencies {
     testImplementation(libs.hilt.android.testing)
     kspTest(libs.hilt.compiler)
 }
-
-// Lint of the tests also reads the Java code that KSP and Hilt generate for the unit tests, but the
-// Android plugin does not tell Gradle about it. Without this order, one of them can rewrite that code
-// while lint reads it, and lint then fails because a file is gone.
-val lintOfTests = Regex("lintAnalyze.+(UnitTest|AndroidTest)")
-val generatorsForUnitTests = Regex("ksp.+UnitTestKotlin|hilt(AggregateDeps|JavaCompile).+UnitTest")
-tasks.named { lintOfTests.matches(it) }.configureEach {
-    mustRunAfter(tasks.named { generatorsForUnitTests.matches(it) })
-}
