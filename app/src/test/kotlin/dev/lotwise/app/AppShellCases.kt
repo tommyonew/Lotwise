@@ -238,7 +238,7 @@ abstract class AppShellCases {
     fun `a placed order is visible in Orders, also when the history was open there`() =
         appTest(PHONE) {
             tab("Orders").performClick()
-            onNodeWithText("History").performClick()
+            tab("History").performClick()
             onNodeWithText("No finished orders yet").assertIsDisplayed()
             tab("Market").performClick()
             openStock("AMBRV")
@@ -247,7 +247,7 @@ abstract class AppShellCases {
             fakeOrders.setOrders(listOf(order(OrderState.Open)))
             onNodeWithText("Buy 1 lot").performScrollTo().performClick()
             onNode(isDialog()).assertDoesNotExist()
-            onNodeWithText("Open").assertIsSelected()
+            tab("Open").assertIsSelected()
             onNodeWithContentDescription("Change the order to buy 10 lots of AMBRV")
                 .assertIsDisplayed()
         }
