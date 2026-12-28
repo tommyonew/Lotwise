@@ -142,6 +142,8 @@ internal fun TicketMessage.text(): String = when (this) {
 
     TicketMessage.FilledMeanwhile -> stringResource(R.string.trade_change_filled_meanwhile)
 
+    is TicketMessage.ChangedMeanwhile -> TODO()
+
     TicketMessage.NotOpen -> stringResource(R.string.trade_change_not_open)
 
     TicketMessage.MayHaveChanged -> stringResource(R.string.trade_change_no_answer)

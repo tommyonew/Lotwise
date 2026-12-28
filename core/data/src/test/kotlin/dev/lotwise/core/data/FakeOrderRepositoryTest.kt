@@ -51,18 +51,22 @@ class FakeOrderRepositoryTest {
     fun `it remembers every request and gives the answers of the test`() = runTest {
         val id = orderId("a")
         assertEquals(OrderAnswer.Accepted, fake.place(id, buy(995, 10)))
-        assertEquals(OrderAnswer.Accepted, fake.amend(id, 990, Lots(9)))
+        assertEquals(OrderAnswer.Accepted, fake.amend(id, terms(995, 10), 990, Lots(9)))
         assertEquals(OrderAnswer.Accepted, fake.cancel(id))
 
         fake.onPlace = { OrderAnswer.NoConnection }
         fake.onAmend = { OrderAnswer.FilledMeanwhile }
         fake.onCancel = { OrderAnswer.NotOpen }
         assertEquals(OrderAnswer.NoConnection, fake.place(id, buy(1, 0)))
-        assertEquals(OrderAnswer.FilledMeanwhile, fake.amend(id, 1, Lots(0)))
+        assertEquals(OrderAnswer.FilledMeanwhile, fake.amend(id, terms(990, 9), 1, Lots(0)))
         assertEquals(OrderAnswer.NotOpen, fake.cancel(id))
 
         assertEquals(listOf(Placed(id, buy(995, 10)), Placed(id, buy(1, 0))), fake.placed)
-        assertEquals(listOf(Amended(id, 990, Lots(9)), Amended(id, 1, Lots(0))), fake.amended)
+        val amended = listOf(
+            Amended(id, terms(995, 10), 990, Lots(9)),
+            Amended(id, terms(990, 9), 1, Lots(0)),
+        )
+        assertEquals(amended, fake.amended)
         assertEquals(listOf(id, id), fake.cancelled)
     }
 }

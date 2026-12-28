@@ -2,6 +2,7 @@ package dev.lotwise.core.data
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.lotwise.core.data.OrderAnswer.Accepted
+import dev.lotwise.core.data.OrderAnswer.ChangedMeanwhile
 import dev.lotwise.core.data.OrderAnswer.NoConnection
 import dev.lotwise.core.data.OrderAnswer.Refused
 import dev.lotwise.core.data.OrderAnswer.Unknown
@@ -116,7 +117,7 @@ class OrderRecoveryTest {
             val database = openDatabase(queryContext = dispatcher)
             // With this seed, the best offer is 1,000 at first. Just before step 1,098 it is 1,100, and
             // that step makes 1,100 the best bid.
-            val app = OrderApp(this, database, dispatcher, seed = 1_304, STOCKS)
+            val app = OrderApp(this, database, dispatcher, seed = 1_304, stocks(1_000))
             app.startEvents()
             app.place("own", buy(1_000, 10))
             advanceTimeBy(250.milliseconds * 1_098)
@@ -162,7 +163,7 @@ class OrderRecoveryTest {
             )
             old.end()
 
-            val app = OrderApp(this, database, dispatcher, SEED, STOCKS)
+            val app = OrderApp(this, database, dispatcher, SEED, stocks(1_000))
             assertEquals(before, app.now())
             app.startEvents()
 
@@ -211,6 +212,50 @@ class OrderRecoveryTest {
             assertEquals(Accepted, app.place("new", buy(850, 1)))
         }
 
+    /**
+     * The example of NOTES.md. The fee is 0.15%: 5 lots hold 500,750 at 1,000, and 505,757.5 rounded
+     * up at 1,010. The 10 lots of the old ticket would hold 1,011,515.
+     */
+    @Test
+    fun `an amend based on the lots before a lost one is not sent, and with the new ones it is`() =
+        runTest(dispatcher) {
+            val app = start(price = 1_100)
+            app.place("a", buy(1_000, 10))
+            app.loseAmend("a", 1_000, 5)
+
+            assertEquals(
+                ChangedMeanwhile(terms(1_000, 5)),
+                app.amend("a", terms(1_000, 10), 1_010, 10),
+            )
+            assertEquals(Rupiah(500_750), app.now().account.heldCash)
+            app.assertStoredAsAtExchange("a")
+
+            assertEquals(Accepted, app.amend("a", terms(1_000, 5), 1_010, 5))
+            assertEquals(Rupiah(505_758), app.now().account.heldCash)
+            app.assertStoredAsAtExchange("a")
+        }
+
+    @Test
+    fun `an amend of a sell that is based on an old price is not sent either`() =
+        runTest(dispatcher) {
+            val app = start()
+            app.place("own", buy(1_000, 10))
+            app.now()
+            app.place("a", sell(1_200, 4))
+            app.loseAmend("a", 1_210, 4)
+
+            assertEquals(
+                ChangedMeanwhile(terms(1_210, 4)),
+                app.amend("a", terms(1_200, 4), 1_200, 6),
+            )
+            assertEquals(Lots(6), app.now().account.availableLots(CODE))
+            app.assertStoredAsAtExchange("own", "a")
+
+            assertEquals(Accepted, app.amend("a", terms(1_210, 4), 1_210, 6))
+            assertEquals(Lots(4), app.now().account.availableLots(CODE))
+            app.assertStoredAsAtExchange("own", "a")
+        }
+
     @Test
     fun `an amend that could not be stored counts as soon as somebody wants to place an order`() =
         runTest(dispatcher) {
@@ -244,16 +289,31 @@ class OrderRecoveryTest {
             app.assertStoredAsAtExchange("a")
         }
 
-    /** The app is visible, and nothing has happened yet in the session of the class comment. */
-    private fun TestScope.start(): OrderApp {
-        val app = OrderApp(this, database, dispatcher, SEED, STOCKS)
+    /**
+     * The app is visible, and nothing has happened yet in the session of the class comment. When its
+     * [price] starts at 1,100 instead, no order at 1,010 can fill in those 2 seconds.
+     */
+    private fun TestScope.start(price: Int = 1_000): OrderApp {
+        val app = OrderApp(this, database, dispatcher, SEED, stocks(price))
         app.startEvents()
         return app
+    }
+
+    /**
+     * The exchange accepts this amend, but its answer gets lost. The link is back now, but nobody has
+     * asked yet what became of it.
+     */
+    private suspend fun OrderApp.loseAmend(id: String, price: Int, lots: Int) {
+        now()
+        exchange.loseNextAmend()
+        assertEquals(Unknown, amend(id, price, lots))
+        stopEvents()
+        dispatcher.scheduler.advanceTimeBy(2.seconds)
     }
 
     private companion object {
         const val SEED = 22_338L
 
-        val STOCKS = listOf(testStock(CODE, price = 1_000, trades = 200))
+        fun stocks(price: Int) = listOf(testStock(CODE, price, trades = 200))
     }
 }

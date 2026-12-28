@@ -247,7 +247,7 @@ class OrderRecoveryTimingTest {
         // at 1,000 holds 1,001,500.
         for ((held, request) in listOf<Pair<Long, suspend (OrderRepository) -> OrderAnswer>>(
             2_093_135L to { it.place(C, buy(1_000, 1)) },
-            1_001_500L to { it.amend(A, 1_000, Lots(10)) },
+            1_001_500L to { it.amend(A, terms(995, 20), 1_000, Lots(10)) },
         )) {
             val database = openDatabase(queryContext = dispatcher)
             val exchange = ScriptedExchange(VirtualClock(dispatcher.scheduler))
@@ -336,7 +336,7 @@ class OrderRecoveryTimingTest {
             assertTrue(written.isCompleted)
 
             // Otherwise the answers from before this amend would bring the old price and lots back.
-            val next = async { repository.amend(A, 990, Lots(30)) }
+            val next = async { repository.amend(A, terms(995, 20), 990, Lots(30)) }
             runCurrent()
             isAnswered.complete(Unit)
 

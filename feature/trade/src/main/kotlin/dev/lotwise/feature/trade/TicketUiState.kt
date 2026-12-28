@@ -1,5 +1,6 @@
 package dev.lotwise.feature.trade
 
+import dev.lotwise.core.data.OrderTerms
 import dev.lotwise.core.data.RejectReason
 import dev.lotwise.core.model.Lots
 import dev.lotwise.core.model.Order
@@ -101,6 +102,9 @@ internal sealed interface TicketMessage {
     data object ChangeNotSent : TicketMessage
 
     data object FilledMeanwhile : TicketMessage
+
+    /** The order has the terms of [now], which the ticket had not shown yet. */
+    data class ChangedMeanwhile(val now: OrderTerms) : TicketMessage
 
     /** The exchange has ended the order already, and the app does not know yet how. */
     data object NotOpen : TicketMessage

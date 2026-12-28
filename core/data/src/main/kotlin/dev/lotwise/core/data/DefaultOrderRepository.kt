@@ -130,36 +130,40 @@ internal class DefaultOrderRepository(
         }
     }
 
-    override suspend fun amend(id: ClientOrderId, price: Int, lots: Lots): OrderAnswer.ToAmend =
-        request {
-            if (unclear.isNotEmpty()) recover()
-            val stored = dao.read()
-            val order = stored.toOrders().find { it.clientOrderId == id } ?: throw noOrder(id)
-            if (!order.state.isAtExchange) return@request NotOpen
-            val market = knownMarket() ?: return@request NoConnection
-            val draft = OrderDraft.Amend(order, price, lots)
-            val problems = checkOrder(draft, stored.toAccount(), market.limitsOf(order.code))
-            if (problems.isNotEmpty()) return@request Problems(problems.toImmutableList())
+    override suspend fun amend(
+        id: ClientOrderId,
+        shown: OrderTerms,
+        price: Int,
+        lots: Lots,
+    ): OrderAnswer.ToAmend = request {
+        if (unclear.isNotEmpty()) recover()
+        val stored = dao.read()
+        val order = stored.toOrders().find { it.clientOrderId == id } ?: throw noOrder(id)
+        if (!order.state.isAtExchange) return@request NotOpen
+        val market = knownMarket() ?: return@request NoConnection
+        val draft = OrderDraft.Amend(order, price, lots)
+        val problems = checkOrder(draft, stored.toAccount(), market.limitsOf(order.code))
+        if (problems.isNotEmpty()) return@request Problems(problems.toImmutableList())
 
-            // It stays there when anything below fails, also the write of an accepted amend.
-            unclear += id
-            val result = try {
-                client.amend(id, order.filledLots, Price(price), lots)
-            } catch (_: LinkDown) {
-                return@request Unknown
-            }
-            val answer = when (result) {
-                SubmitResult.Accepted -> {
-                    // Not before the answer: until then a fill at the old price can still come.
-                    dao.setPriceAndLots(id, Price(price), lots)
-                    Accepted
-                }
-
-                is SubmitResult.Refused -> result.reason.toAmendAnswer()
-            }
-            unclear -= id
-            answer
+        // It stays there when anything below fails, also the write of an accepted amend.
+        unclear += id
+        val result = try {
+            client.amend(id, order.filledLots, Price(price), lots)
+        } catch (_: LinkDown) {
+            return@request Unknown
         }
+        val answer = when (result) {
+            SubmitResult.Accepted -> {
+                // Not before the answer: until then a fill at the old price can still come.
+                dao.setPriceAndLots(id, Price(price), lots)
+                Accepted
+            }
+
+            is SubmitResult.Refused -> result.reason.toAmendAnswer()
+        }
+        unclear -= id
+        answer
+    }
 
     override suspend fun cancel(id: ClientOrderId): OrderAnswer.ToCancel = request {
         val order = dao.find(id) ?: throw noOrder(id)

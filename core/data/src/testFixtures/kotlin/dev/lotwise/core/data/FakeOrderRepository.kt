@@ -58,8 +58,13 @@ class FakeOrderRepository : OrderRepository {
         return onPlace()
     }
 
-    override suspend fun amend(id: ClientOrderId, price: Int, lots: Lots): OrderAnswer.ToAmend {
-        mutableAmended += Amended(id, price, lots)
+    override suspend fun amend(
+        id: ClientOrderId,
+        shown: OrderTerms,
+        price: Int,
+        lots: Lots,
+    ): OrderAnswer.ToAmend {
+        mutableAmended += Amended(id, shown, price, lots)
         return onAmend()
     }
 
@@ -73,5 +78,10 @@ class FakeOrderRepository : OrderRepository {
 
     data class Placed(val id: ClientOrderId, val draft: OrderDraft.New)
 
-    data class Amended(val id: ClientOrderId, val price: Int, val lots: Lots)
+    data class Amended(
+        val id: ClientOrderId,
+        val shown: OrderTerms,
+        val price: Int,
+        val lots: Lots,
+    )
 }

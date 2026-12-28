@@ -121,8 +121,19 @@ internal class OrderApp(
     suspend fun amend(id: String, price: Int, lots: Int): OrderAnswer.ToAmend =
         repository.amend(orderId(id), price, Lots(lots))
 
+    suspend fun amend(id: String, shown: OrderTerms, price: Int, lots: Int): OrderAnswer.ToAmend =
+        repository.amend(orderId(id), shown, price, Lots(lots))
+
     suspend fun cancel(id: String): OrderAnswer.ToCancel = repository.cancel(orderId(id))
 }
+
+/** An amend by a user who has seen the terms that are stored now. */
+internal suspend fun OrderRepository.amend(
+    id: ClientOrderId,
+    price: Int,
+    lots: Lots,
+): OrderAnswer.ToAmend =
+    amend(id, ordersAndAccount.first().order(id.value).order.terms, price, lots)
 
 /**
  * The [exchange] on a link that can also break between an amend and its answer. [FaultControl] can do
@@ -133,6 +144,9 @@ internal class LossyExchange(
     private val faults: FaultControl,
 ) : ExchangeClient by exchange {
     private var losesNextAmend = false
+
+    /** The terms of each order just before the last amend that has reached the exchange. */
+    val termsBefore = mutableMapOf<ClientOrderId, OrderTerms>()
 
     /** The next accepted amend still brings its event, but the link breaks before its answer. */
     fun loseNextAmend() {
@@ -145,6 +159,7 @@ internal class LossyExchange(
         price: Price,
         lots: Lots,
     ): SubmitResult {
+        exchange.orderState(id)?.let { termsBefore[id] = OrderTerms(it.limitPrice, it.lots) }
         val result = exchange.amend(id, knownFilledLots, price, lots)
         if (losesNextAmend && result == SubmitResult.Accepted) {
             losesNextAmend = false

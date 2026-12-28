@@ -6,6 +6,7 @@ import dev.lotwise.core.data.FakeOrderRepository.Amended
 import dev.lotwise.core.data.MarketRepository
 import dev.lotwise.core.data.OrderAnswer
 import dev.lotwise.core.data.RejectReason
+import dev.lotwise.core.data.terms
 import dev.lotwise.core.model.ClientOrderId
 import dev.lotwise.core.model.Lots
 import dev.lotwise.core.model.OrderProblem
@@ -20,6 +21,7 @@ import kotlin.time.Instant
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -200,7 +202,7 @@ class AmendViewModelTest {
             assertEquals("1015" to "12", digits)
             place()
         }
-        assertEquals(listOf(Amended(ID, 1_015, Lots(12))), orders.amended)
+        assertEquals(listOf(Amended(ID, terms(990, 13), 1_015, Lots(12))), orders.amended)
     }
 
     // One try to send them
@@ -226,7 +228,8 @@ class AmendViewModelTest {
             answer.complete(OrderAnswer.Accepted)
             assertEquals(TicketUiState(sent, isFinished = true), state)
             place()
-            assertEquals(listOf(Amended(ID, 1_000, Lots(12))), orders.amended)
+            val amended = Amended(ID, terms(1_000, 10), 1_000, Lots(12))
+            assertEquals(listOf(amended), orders.amended)
         }
     }
 
@@ -308,7 +311,69 @@ class AmendViewModelTest {
             place(OrderAnswer.Accepted)
             assertTrue(state.isFinished)
         }
-        assertEquals(List(2) { Amended(ID, 1_005, Lots(12)) }, orders.amended)
+        // More filled lots are not other terms.
+        val amended = Amended(ID, terms(1_000, 10), 1_005, Lots(12))
+        assertEquals(List(2) { amended }, orders.amended)
+    }
+
+    /** The example of NOTES.md. The lots follow the order, so they say which one was shown. */
+    @Test
+    fun `a try says which terms the ticket has shown, whenever the order changes`() {
+        // The new lots need some steps from the repository to the ticket. The tap is after each one.
+        val amended = (0..20).map { steps ->
+            orders.set(own(1_000, 10))
+            amendTest(ticket()) {
+                viewModel.typePrice("1010")
+                orders.set(own(1_000, 5))
+                repeat(steps) { yield() }
+                place()
+            }
+            orders.amended.last()
+        }
+        assertEquals(setOf(Lots(10), Lots(5)), amended.map { it.lots }.toSet())
+        amended.forEach { assertEquals(terms(1_000, it.lots.value), it.shown) }
+    }
+
+    /** 10 lots at 1,010 cost 1,010,000 + 1,515, and 5 lots 505,000 + 757.5, which is rounded up. */
+    @Test
+    fun `when the order has changed, the ticket says why, shows that and can try again`() {
+        val changed = OrderAnswer.ChangedMeanwhile(terms(1_000, 5))
+        val message = TicketMessage.ChangedMeanwhile(terms(1_000, 5))
+        orders.set(own(1_000, 10))
+        amendTest(ticket()) {
+            viewModel.typePrice("1010")
+            assertEquals(Rupiah(1_011_515), form.amounts?.total)
+            // The answer is here before the new lots are, so the second tap is based on the old ones.
+            repeat(2) {
+                place(changed)
+                assertEquals(message, form.message)
+                assertEquals("1010" to "10", digits)
+            }
+
+            orders.set(own(1_000, 5))
+            assertEquals("1010" to "5", digits)
+            assertEquals(Rupiah(505_758), form.amounts?.total)
+            assertEquals(message, form.message)
+            assertTrue(form.canPlace)
+            place(OrderAnswer.Accepted)
+            assertTrue(state.isFinished)
+        }
+        val old = Amended(ID, terms(1_000, 10), 1_010, Lots(10))
+        val new = Amended(ID, terms(1_000, 5), 1_010, Lots(5))
+        assertEquals(listOf(old, old, new), orders.amended)
+
+        // With both numbers typed over, only the message has the new terms.
+        orders.set(own(1_000, 10))
+        amendTest(ticket()) {
+            viewModel.typePrice("1010")
+            viewModel.typeLots("12")
+            place(changed)
+            orders.set(own(1_000, 5))
+            assertEquals("1010" to "12", digits)
+            assertEquals(message, form.message)
+            viewModel.typeLots("13")
+            assertNull(form.message)
+        }
     }
 
     // A change without an answer
@@ -352,6 +417,74 @@ class AmendViewModelTest {
             assertEquals(TicketMessage.FilledMeanwhile, form.message)
             orders.set(own(1_000, 12, fills = listOf(1_000 to 4)))
             assertTrue(state.isFinished)
+        }
+    }
+
+    /** Each of these answers says that the order did not get the numbers from this try. */
+    @Test
+    fun `a try that changed nothing is over, but an earlier one with a lost answer is not`() {
+        val limits = OrderProblem.OutsideLimits(Price(1_020), Price(1_500))
+        listOf(
+            OrderAnswer.NoConnection,
+            OrderAnswer.NotOpen,
+            OrderAnswer.Problems(persistentListOf(limits)),
+            OrderAnswer.Refused(RejectReason.OutsideLimits),
+            OrderAnswer.FilledMeanwhile,
+            OrderAnswer.ChangedMeanwhile(terms(1_000, 5)),
+        ).forEach { answer ->
+            for (tries in listOf(listOf(answer), listOf(OrderAnswer.Unknown, answer))) {
+                val savedState = SavedStateHandle()
+                orders.set(own(1_000, 10))
+                amendTest(ticket(savedState)) {
+                    viewModel.typeLots("12")
+                    tries.forEach { place(it) }
+                    assertFalse("$tries", state.isFinished)
+                    // An older ticket can have sent the same numbers.
+                    orders.set(own(1_000, 12))
+                    assertEquals("$tries", tries.size == 2, state.isFinished)
+                }
+                // The same after the process was killed.
+                amendTest(ticket(savedState.restored())) {
+                    assertEquals("$tries", tries.size == 2, state.isFinished)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `when the new terms are those that the ticket has sent, the change is done`() {
+        val arrived = OrderAnswer.ChangedMeanwhile(terms(1_000, 12))
+        // Another ticket has sent the same, or an earlier try has arrived.
+        listOf(listOf(arrived), listOf(OrderAnswer.Unknown, arrived)).forEach { tries ->
+            orders.set(own(1_000, 10))
+            amendTest(ticket()) {
+                viewModel.typeLots("12")
+                val sent = form.copy(canEdit = false)
+                tries.forEach { place(it) }
+                assertEquals(TicketUiState(sent, isFinished = true), state)
+            }
+        }
+
+        // The price of the second try follows the order, but the user still wants the same.
+        orders.set(own(1_000, 10))
+        amendTest(ticket()) {
+            viewModel.typeLots("12")
+            place(OrderAnswer.Unknown)
+            orders.set(own(1_010, 10))
+            place(arrived)
+            assertTrue(state.isFinished)
+        }
+
+        // Now it is something else.
+        orders.set(own(1_000, 10))
+        amendTest(ticket()) {
+            viewModel.typeLots("12")
+            place(OrderAnswer.Unknown)
+            viewModel.typeLots("13")
+            place(arrived)
+            assertEquals(TicketMessage.ChangedMeanwhile(arrived.now), form.message)
+            orders.set(own(1_000, 12))
+            assertFalse(state.isFinished)
         }
     }
 

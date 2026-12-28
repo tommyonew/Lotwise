@@ -1,11 +1,12 @@
 package dev.lotwise.core.data
 
+import dev.lotwise.core.model.Lots
 import dev.lotwise.core.model.Price
 import dev.lotwise.core.model.Rupiah
 import dev.lotwise.core.model.StockCode
 import kotlinx.collections.immutable.persistentListOf
 
-// Short ways to write a market for a test.
+// Short ways to write a market and its orders for a test.
 
 fun stockInfo(
     code: String,
@@ -22,3 +23,5 @@ fun stockDetails(
     book: StockBook = StockBook(persistentListOf(), persistentListOf()),
     trades: List<StockTrade> = emptyList(),
 ) = StockDetails(quote, book, persistentListOf<StockTrade>().addingAll(trades))
+
+fun terms(price: Int, lots: Int) = OrderTerms(Price(price), Lots(lots))

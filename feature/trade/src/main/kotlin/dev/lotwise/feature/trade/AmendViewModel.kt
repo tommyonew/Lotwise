@@ -10,6 +10,7 @@ import dev.lotwise.core.data.Latest
 import dev.lotwise.core.data.MarketRepository
 import dev.lotwise.core.data.OrderAnswer
 import dev.lotwise.core.data.OrderRepository
+import dev.lotwise.core.data.OrderTerms
 import dev.lotwise.core.data.OrdersAndAccount
 import dev.lotwise.core.data.StockQuote
 import dev.lotwise.core.model.Account
@@ -18,6 +19,7 @@ import dev.lotwise.core.model.Lots
 import dev.lotwise.core.model.Order
 import dev.lotwise.core.model.OrderDraft
 import dev.lotwise.core.model.OrderState
+import dev.lotwise.core.model.Price
 import dev.lotwise.core.model.StockCode
 import kotlinx.collections.immutable.ImmutableMap
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -93,7 +95,9 @@ class AmendViewModel @AssistedInject constructor(
         // It is saved before it is sent, because the app can be killed before the answer comes.
         update(now.copy(sent = sent, progress = Progress.Sending, knownAtTap = known.value))
         viewModelScope.launch {
-            when (val answer = orders.amend(id, draft.price, draft.lots)) {
+            // Only a stub: this is what the user wants, and not what the ticket has shown.
+            val shown = OrderTerms(Price(draft.price), draft.lots)
+            when (val answer = orders.amend(id, shown, draft.price, draft.lots)) {
                 OrderAnswer.Accepted -> finish()
 
                 is OrderAnswer.Problems -> resume(Progress.Editing(answer.problems))
@@ -101,6 +105,8 @@ class AmendViewModel @AssistedInject constructor(
                 is OrderAnswer.Refused -> resume(TicketMessage.ChangeRefused(answer.reason))
 
                 OrderAnswer.FilledMeanwhile -> resume(TicketMessage.FilledMeanwhile)
+
+                is OrderAnswer.ChangedMeanwhile -> TODO()
 
                 // This try was not sent, but the one before it may still have changed the order.
                 OrderAnswer.NoConnection -> resume(
