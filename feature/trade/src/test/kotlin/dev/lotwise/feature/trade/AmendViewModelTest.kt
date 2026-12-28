@@ -202,7 +202,8 @@ class AmendViewModelTest {
             assertEquals("1015" to "12", digits)
             place()
         }
-        assertEquals(listOf(Amended(ID, terms(990, 13), 1_015, Lots(12))), orders.amended)
+        // The ticket has shown each number until the user changed it.
+        assertEquals(listOf(Amended(ID, terms(1_010, 10), 1_015, Lots(12))), orders.amended)
     }
 
     // One try to send them
@@ -316,7 +317,10 @@ class AmendViewModelTest {
         assertEquals(List(2) { amended }, orders.amended)
     }
 
-    /** The example of NOTES.md. The lots follow the order, so they say which one was shown. */
+    /**
+     * The example of NOTES.md. The lots follow the order, so they say which ones were shown. The price
+     * does not, so the ticket never shows that of the new order.
+     */
     @Test
     fun `a try says which terms the ticket has shown, whenever the order changes`() {
         // The new lots need some steps from the repository to the ticket. The tap is after each one.
@@ -324,7 +328,7 @@ class AmendViewModelTest {
             orders.set(own(1_000, 10))
             amendTest(ticket()) {
                 viewModel.typePrice("1010")
-                orders.set(own(1_000, 5))
+                orders.set(own(1_005, 5))
                 repeat(steps) { yield() }
                 place()
             }
@@ -374,6 +378,62 @@ class AmendViewModelTest {
             viewModel.typeLots("13")
             assertNull(form.message)
         }
+    }
+
+    /** The total is that of 10 lots, as above, while the order has 5. */
+    @Test
+    fun `a change of the order that no field shows is in a message before anything is sent`() {
+        val changed = OrderAnswer.ChangedMeanwhile(terms(1_000, 5))
+        orders.set(own(1_000, 10))
+        amendTest(ticket()) {
+            viewModel.typePrice("1010")
+            // The same number again, but now it is one of the user.
+            Step.entries.forEach(viewModel::stepLots)
+            orders.set(own(1_000, 5))
+            assertEquals("1010" to "10", digits)
+            // What the user types says nothing about the order, and neither does another answer.
+            Step.entries.forEach(viewModel::stepLots)
+            assertEquals(Rupiah(1_011_515), form.amounts?.total)
+            assertNull(form.message)
+            place(OrderAnswer.NoConnection)
+            place(changed)
+            assertEquals(TicketMessage.ChangedMeanwhile(changed.now), form.message)
+            place(OrderAnswer.Accepted)
+            assertTrue(state.isFinished)
+        }
+        val first = Amended(ID, terms(1_000, 10), 1_010, Lots(10))
+        val last = first.copy(shown = terms(1_000, 5))
+        assertEquals(listOf(first, first, last), orders.amended)
+
+        // The same for the price. It changes again, and the answer is here before that is.
+        orders.set(own(1_000, 10))
+        amendTest(ticket()) {
+            viewModel.typePrice("1010")
+            orders.set(own(1_005, 10))
+            assertEquals("1010" to "10", digits)
+            viewModel.typePrice("1015")
+            place(OrderAnswer.ChangedMeanwhile(terms(995, 10)))
+            place(OrderAnswer.Accepted)
+        }
+        val shown = orders.amended.takeLast(2).map { it.shown }
+        assertEquals(listOf(terms(1_000, 10), terms(995, 10)), shown)
+    }
+
+    @Test
+    fun `after the process was killed, the ticket knows which terms it has shown`() {
+        val savedState = SavedStateHandle()
+        orders.set(own(1_000, 10))
+        amendTest(ticket(savedState)) {
+            viewModel.typePrice("1010")
+            viewModel.typeLots("12")
+            orders.set(own(1_005, 5))
+            assertEquals("1010" to "12", digits)
+        }
+        val nextState = savedState.restored()
+        amendTest(ticket(nextState)) { place(OrderAnswer.ChangedMeanwhile(terms(1_005, 5))) }
+        // Its message is gone now, but the user has seen it.
+        amendTest(ticket(nextState.restored())) { place(OrderAnswer.Accepted) }
+        assertEquals(listOf(terms(1_000, 10), terms(1_005, 5)), orders.amended.map { it.shown })
     }
 
     // A change without an answer
@@ -476,16 +536,17 @@ class AmendViewModelTest {
             assertTrue(state.isFinished)
         }
 
-        // Now it is something else.
+        // Now it is something else, so the user has to hear of the 12 lots first.
         orders.set(own(1_000, 10))
         amendTest(ticket()) {
             viewModel.typeLots("12")
             place(OrderAnswer.Unknown)
             viewModel.typeLots("13")
-            place(arrived)
-            assertEquals(TicketMessage.ChangedMeanwhile(arrived.now), form.message)
             orders.set(own(1_000, 12))
             assertFalse(state.isFinished)
+            place(arrived)
+            assertEquals(Amended(ID, terms(1_000, 10), 1_000, Lots(13)), orders.amended.last())
+            assertEquals(TicketMessage.ChangedMeanwhile(arrived.now), form.message)
         }
     }
 
