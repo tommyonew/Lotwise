@@ -196,7 +196,14 @@ private fun TicketForm(
         }
         TicketSummary(form)
         val colors = MaterialTheme.colorScheme
-        form.message?.let { Notice(it.text(), colors.errorContainer, colors.onErrorContainer) }
+        form.message?.let {
+            Notice(
+                text = it.text(),
+                color = colors.errorContainer,
+                contentColor = colors.onErrorContainer,
+                spoken = it.text(forTalkBack = true),
+            )
+        }
         // An order that is on its way or placed does not wait for the connection.
         if (form.canEdit && !form.isLinkUp) {
             Notice(
@@ -311,7 +318,7 @@ private fun PercentButton(
 
 /** Why the order is not placed. TalkBack reads it as soon as it appears. */
 @Composable
-private fun Notice(text: String, color: Color, contentColor: Color) {
+private fun Notice(text: String, color: Color, contentColor: Color, spoken: String = text) {
     Surface(
         modifier = Modifier
             .fillMaxWidth()
@@ -325,7 +332,11 @@ private fun Notice(text: String, color: Color, contentColor: Color) {
             horizontalArrangement = Arrangement.spacedBy(LotwiseTheme.spacing.small),
         ) {
             AlertIcon()
-            Text(text, style = MaterialTheme.typography.bodyMedium)
+            Text(
+                text = text,
+                modifier = Modifier.semantics { contentDescription = spoken },
+                style = MaterialTheme.typography.bodyMedium,
+            )
         }
     }
 }

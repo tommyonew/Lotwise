@@ -123,7 +123,7 @@ internal fun forLotsLeft(lots: Lots?, forTalkBack: Boolean = false): String = wh
 
 @Composable
 @ReadOnlyComposable
-internal fun TicketMessage.text(): String = when (this) {
+internal fun TicketMessage.text(forTalkBack: Boolean = false): String = when (this) {
     TicketMessage.NotSent -> stringResource(R.string.trade_not_sent)
 
     is TicketMessage.Refused -> stringResource(
@@ -142,7 +142,11 @@ internal fun TicketMessage.text(): String = when (this) {
 
     TicketMessage.FilledMeanwhile -> stringResource(R.string.trade_change_filled_meanwhile)
 
-    is TicketMessage.ChangedMeanwhile -> TODO()
+    is TicketMessage.ChangedMeanwhile -> stringResource(
+        R.string.trade_change_changed_meanwhile,
+        now.lots.text(forTalkBack),
+        if (forTalkBack) now.price.spoken() else now.price.format(),
+    )
 
     TicketMessage.NotOpen -> stringResource(R.string.trade_change_not_open)
 

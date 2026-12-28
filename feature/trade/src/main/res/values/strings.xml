@@ -65,6 +65,8 @@
     <!-- The reason is a sentence, as in "The price was outside the daily limits." -->
     <string name="trade_change_refused">The exchange refused the change. %1$s The order is as it was.</string>
     <string name="trade_change_filled_meanwhile">The order has filled further in the meantime, so it was not changed. Check the numbers and try again.</string>
+    <!-- As in "to 5 lots at Rp1.000". For TalkBack, the numbers arrive as words. -->
+    <string name="trade_change_changed_meanwhile">The order has changed in the meantime to %1$s at %2$s, so your change was not sent. Check the numbers and try again.</string>
     <string name="trade_change_not_open">The exchange could not change it, because it is no longer open.</string>
     <string name="trade_change_not_sent">The change was not sent, because it could not be checked without a connection. Try again in a moment.</string>
     <string name="trade_change_no_answer">No answer from the exchange, so the order may have changed already. This ticket closes by itself when the change arrives. Otherwise, you can try again.</string>

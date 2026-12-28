@@ -13,13 +13,13 @@ import dev.lotwise.core.data.OrderRepository
 import dev.lotwise.core.data.OrderTerms
 import dev.lotwise.core.data.OrdersAndAccount
 import dev.lotwise.core.data.StockQuote
+import dev.lotwise.core.data.terms
 import dev.lotwise.core.model.Account
 import dev.lotwise.core.model.ClientOrderId
 import dev.lotwise.core.model.Lots
 import dev.lotwise.core.model.Order
 import dev.lotwise.core.model.OrderDraft
 import dev.lotwise.core.model.OrderState
-import dev.lotwise.core.model.Price
 import dev.lotwise.core.model.StockCode
 import kotlinx.collections.immutable.ImmutableMap
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -88,35 +88,41 @@ class AmendViewModel @AssistedInject constructor(
     override fun setLots(digits: String) = edit { it.copy(lots = digits) }
 
     override fun place() {
-        val now = ticket.value
-        val draft = numbersNow?.draft ?: return
-        val before = now.progress as? Progress.Editing ?: return
+        val before = ticket.value
+        val draft = numbersNow?.draft as? OrderDraft.Amend ?: return
+        val editing = before.progress as? Progress.Editing ?: return
         val sent = Sent(draft.price, draft.lots.value)
         // It is saved before it is sent, because the app can be killed before the answer comes.
-        update(now.copy(sent = sent, progress = Progress.Sending, knownAtTap = known.value))
+        update(before.copy(sent = sent, progress = Progress.Sending, knownAtTap = known.value))
         viewModelScope.launch {
-            // Only a stub: this is what the user wants, and not what the ticket has shown.
-            val shown = OrderTerms(Price(draft.price), draft.lots)
-            when (val answer = orders.amend(id, shown, draft.price, draft.lots)) {
+            when (val answer = orders.amend(id, draft.order.terms, draft.price, draft.lots)) {
                 OrderAnswer.Accepted -> finish()
 
-                is OrderAnswer.Problems -> resume(Progress.Editing(answer.problems))
+                is OrderAnswer.Problems -> resume(before, Progress.Editing(answer.problems))
 
-                is OrderAnswer.Refused -> resume(TicketMessage.ChangeRefused(answer.reason))
+                is OrderAnswer.Refused -> resume(before, TicketMessage.ChangeRefused(answer.reason))
 
-                OrderAnswer.FilledMeanwhile -> resume(TicketMessage.FilledMeanwhile)
+                OrderAnswer.FilledMeanwhile -> resume(before, TicketMessage.FilledMeanwhile)
 
-                is OrderAnswer.ChangedMeanwhile -> TODO()
+                // The order can have what the user wants from an earlier try with a lost answer.
+                is OrderAnswer.ChangedMeanwhile -> if (answer.now.isAny(before.sent, sent)) {
+                    finish()
+                } else {
+                    resume(before, TicketMessage.ChangedMeanwhile(answer.now))
+                }
 
                 // This try was not sent, but the one before it may still have changed the order.
                 OrderAnswer.NoConnection -> resume(
-                    before.message.takeIf { it == TicketMessage.MayHaveChanged }
+                    before,
+                    editing.message.takeIf { it == TicketMessage.MayHaveChanged }
                         ?: TicketMessage.ChangeNotSent,
                 )
 
-                OrderAnswer.NotOpen -> resume(TicketMessage.NotOpen)
+                OrderAnswer.NotOpen -> resume(before, TicketMessage.NotOpen)
 
-                OrderAnswer.Unknown -> resume(TicketMessage.MayHaveChanged)
+                // The only answer after which the order can still get the numbers of this try.
+                OrderAnswer.Unknown ->
+                    resume(before.copy(sent = sent), TicketMessage.MayHaveChanged)
             }
         }
     }
@@ -128,13 +134,15 @@ class AmendViewModel @AssistedInject constructor(
         update(change(now).copy(sent = null, progress = Progress.Editing()))
     }
 
-    private fun resume(message: TicketMessage) = resume(Progress.Editing(message = message))
+    private fun resume(before: Change, message: TicketMessage) =
+        resume(before, Progress.Editing(message = message))
 
-    private fun resume(progress: Progress.Editing) {
+    /** Opens the ticket again as it was [before] the tap, because nobody has to wait for this try. */
+    private fun resume(before: Change, progress: Progress.Editing) {
         // The numbers can be there before this answer: it can be a lost one, or an earlier try with a
         // lost answer has arrived.
         if (known.value.own?.order?.isDone(ticket.value.sent) == true) return finish()
-        update(ticket.value.copy(progress = progress, knownAtTap = null))
+        update(before.copy(progress = progress))
         forgetFoundProblems(known.value)
     }
 
@@ -223,8 +231,8 @@ class AmendViewModel @AssistedInject constructor(
  * What the user has changed, and what became of it. The [price] and the [lots] are the digits in the
  * fields. They are null as long as the user has not changed them, and then they follow the order.
  *
- * What was [sent] last is there until the user wants something else. No answer ends that, because
- * it can be about a later try than the one that has arrived. From the tap on, the ticket goes on
+ * What was [sent] can still arrive: it is from the try on its way, or else from the last one with a
+ * lost answer. That is over when the user wants something else. From the tap on, the ticket goes on
  * showing what was [knownAtTap].
  */
 private data class Change(
@@ -246,8 +254,10 @@ private data class Sent(val price: Int, val lots: Int)
  * has to know that it is no longer open.
  */
 private fun Order.isDone(sent: Sent?) =
-    sent != null && limitPrice.value == sent.price && lots.value == sent.lots &&
-        (state.isAtExchange || state == OrderState.Filled)
+    terms.isAny(sent) && (state.isAtExchange || state == OrderState.Filled)
+
+/** Whether these terms are one of the [sent] ones. */
+private fun OrderTerms.isAny(vararg sent: Sent?) = Sent(price.value, lots.value) in sent
 
 /** What the ticket knows of the market and of its own order, which can come later. */
 private class KnownOrder(

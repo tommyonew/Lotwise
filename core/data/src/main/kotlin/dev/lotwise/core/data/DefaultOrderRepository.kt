@@ -3,6 +3,7 @@ package dev.lotwise.core.data
 import androidx.room3.withWriteTransaction
 import dev.lotwise.core.data.ConnectionUpdate.Event
 import dev.lotwise.core.data.OrderAnswer.Accepted
+import dev.lotwise.core.data.OrderAnswer.ChangedMeanwhile
 import dev.lotwise.core.data.OrderAnswer.NoConnection
 import dev.lotwise.core.data.OrderAnswer.NotOpen
 import dev.lotwise.core.data.OrderAnswer.Problems
@@ -141,6 +142,7 @@ internal class DefaultOrderRepository(
         val order = stored.toOrders().find { it.clientOrderId == id } ?: throw noOrder(id)
         if (!order.state.isAtExchange) return@request NotOpen
         val market = knownMarket() ?: return@request NoConnection
+        if (order.terms != shown) return@request ChangedMeanwhile(order.terms)
         val draft = OrderDraft.Amend(order, price, lots)
         val problems = checkOrder(draft, stored.toAccount(), market.limitsOf(order.code))
         if (problems.isNotEmpty()) return@request Problems(problems.toImmutableList())
