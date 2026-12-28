@@ -39,18 +39,54 @@ data class OpenScreen(val id: Int, val tab: AppTab, val screen: Screen)
  * one that comes late, cannot open or close anything else.
  */
 @Serializable
-data class BackStacks(val screens: List<OpenScreen> = emptyList()) {
-    val tab: AppTab get() = TODO()
+data class BackStacks(
+    /** All open screens, also those of the hidden tabs. In a tab, each lies on the one before it. */
+    val screens: List<OpenScreen> =
+        AppTab.entries.map { OpenScreen(id = it.ordinal, tab = it, screen = Screen.First) },
+    /** The way of the user from tab to tab. The last one is open, and none is there twice. */
+    private val visited: List<AppTab> = listOf(AppTab.Market),
+    private val nextId: Int = AppTab.entries.size,
+) {
+    val tab: AppTab get() = visited.last()
 
-    val path: List<OpenScreen> get() = TODO()
+    /** The screen on top is the last one, and "back" goes from there to the first one. */
+    val path: List<OpenScreen> get() = visited.flatMap { tab -> screens.filter { it.tab == tab } }
 
-    fun choose(tab: AppTab): BackStacks = TODO()
+    /** A tap on a tab: shows it as it was left, or the first screen of the one that is open. */
+    fun choose(tab: AppTab): BackStacks = if (tab == this.tab) toFirst(tab) else show(tab)
 
-    fun open(screen: Screen, from: Int): BackStacks = TODO()
+    /** Opens a [screen] over the one with the id [from], if that is still on top. */
+    fun open(screen: Screen, from: Int): BackStacks = if (path.last().id == from) {
+        copy(screens = screens + OpenScreen(nextId, tab, screen), nextId = nextId + 1)
+    } else {
+        this
+    }
 
-    fun back(): BackStacks = TODO()
+    /** Changes nothing when only the first screen of the first tab is left. */
+    fun back(): BackStacks {
+        val top = path.last()
+        return when {
+            top.screen != Screen.First -> close(top.id)
+            visited.size > 1 -> copy(visited = visited.dropLast(1))
+            else -> this
+        }
+    }
 
-    fun close(id: Int): BackStacks = TODO()
+    /** Closes the screen with this [id] and what lies on it, if it is still open. */
+    fun close(id: Int): BackStacks {
+        val closed = screens.find { it.id == id } ?: return this
+        return copy(screens = screens.filterNot { it.tab == closed.tab && it.id >= id })
+    }
 
-    fun showPlacedOrder(id: Int): BackStacks = TODO()
+    /** The order of the ticket with this [id] is placed, and the user sees it in Orders. */
+    fun showPlacedOrder(id: Int): BackStacks = if (screens.any { it.id == id }) {
+        close(id).toFirst(AppTab.Orders).show(AppTab.Orders)
+    } else {
+        this
+    }
+
+    private fun toFirst(tab: AppTab) =
+        copy(screens = screens.filter { it.tab != tab || it.screen == Screen.First })
+
+    private fun show(tab: AppTab) = copy(visited = visited - tab + tab)
 }

@@ -1,4 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- All names start with "app_". The app merges the texts of all modules, and two texts with the
+     same name would become one. -->
 <resources>
     <string name="app_name">Lotwise</string>
+
+    <string name="app_market">Market</string>
+    <string name="app_orders">Orders</string>
+    <string name="app_portfolio">Portfolio</string>
+
+    <!-- For TalkBack: the arrow above a stock. -->
+    <string name="app_back">Back</string>
+    <!-- TalkBack says it when the ticket opens. -->
+    <string name="app_new_order">New order</string>
+    <string name="app_change_order">Change order</string>
 </resources>
