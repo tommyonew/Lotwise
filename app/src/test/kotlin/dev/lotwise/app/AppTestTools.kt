@@ -105,6 +105,12 @@ fun SemanticsNodeInteraction.assertEndsAbove(line: Dp) {
     assertTrue("$bounds is not above $line", bounds.bottom <= line && bounds.top >= 0.dp)
 }
 
+fun SemanticsNodeInteraction.assertBetween(left: Dp, right: Dp) {
+    val bounds = getBoundsInRoot()
+    val isBetween = bounds.left >= left && bounds.right <= right
+    assertTrue("$bounds is not between $left and $right", isBetween)
+}
+
 /** captureScreen of :core:ui cannot do it, because the screens need an activity with Hilt. */
 @OptIn(ExperimentalRoborazziApi::class)
 fun AppTest.capture(name: String) {
@@ -116,8 +122,14 @@ fun AppTest.capture(name: String) {
     captureScreenRoboImage("$name.png")
 }
 
-/** What the system covers of every window, in dp. */
-fun AppTest.setInsets(top: Int = 0, bottom: Int = 0, keyboard: Int = 0) {
+/** What the system covers of every window, in dp. The [cutout] is on the left. */
+fun AppTest.setInsets(
+    top: Int = 0,
+    bottom: Int = 0,
+    keyboard: Int = 0,
+    cutout: Int = 0,
+    right: Int = 0,
+) {
     waitForIdle()
     val views = onAllNodes(isRoot()).fetchSemanticsNodes()
         .map { (it.root as ViewRootForTest).view.rootView }
@@ -125,7 +137,8 @@ fun AppTest.setInsets(top: Int = 0, bottom: Int = 0, keyboard: Int = 0) {
     fun px(dp: Int) = (dp * density).toInt()
     val insets = WindowInsetsCompat.Builder()
         .setInsets(Type.statusBars(), Insets.of(0, px(top), 0, 0))
-        .setInsets(Type.navigationBars(), Insets.of(0, 0, 0, px(bottom)))
+        .setInsets(Type.navigationBars(), Insets.of(0, 0, px(right), px(bottom)))
+        .setInsets(Type.displayCutout(), Insets.of(px(cutout), 0, 0, 0))
         .setInsets(Type.ime(), Insets.of(0, 0, 0, px(keyboard)))
         .setVisible(Type.ime(), keyboard > 0)
         .build()

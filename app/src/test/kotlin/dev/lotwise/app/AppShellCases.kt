@@ -269,6 +269,23 @@ abstract class AppShellCases {
         }
 
     @Test
+    fun `nothing is behind the camera or the system bar at the sides of a low window`() {
+        // With the rail, and with the bar.
+        for (width in listOf(800, 592)) {
+            appTest("w${width}dp-h360dp-land") {
+                setInsets(cutout = 40, right = 48)
+                val end = width.dp - 48.dp
+                TABS.forEach { tab(it).assertBetween(40.dp, end) }
+                row("AMBRV").assertBetween(40.dp, end)
+                openStock("AMBRV")
+                onNodeWithContentDescription("Back").assertBetween(40.dp, end)
+                onNodeWithText("Buy").assertBetween(40.dp, end)
+                onNodeWithText("Sell").assertBetween(40.dp, end)
+            }
+        }
+    }
+
+    @Test
     fun `the keyboard hides neither the field nor the button of a ticket`() {
         // In the sheet and in the dialog of a phone.
         for ((window, height) in listOf(PHONE to 800, "w640dp-h360dp-land" to 360)) {
