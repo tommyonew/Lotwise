@@ -41,6 +41,7 @@ import dev.lotwise.core.data.MarketRepository
 import dev.lotwise.core.data.stockInfo
 import dev.lotwise.core.model.StockCode
 import dev.lotwise.core.ui.LotwiseTheme
+import dev.lotwise.core.ui.assertAllIsWhole
 import dev.lotwise.core.ui.assertIsWhole
 import dev.lotwise.core.ui.textLayout
 import kotlin.time.Instant
@@ -255,6 +256,23 @@ class MarketScreenTest {
     @Test
     @Config(qualifiers = "w640dp-h360dp", fontScale = 2f)
     fun `at 200 percent text nothing is cut off in a low window`() = assertNothingIsCutOff()
+
+    @Test
+    @Config(qualifiers = "w320dp-h1200dp", fontScale = 2f)
+    fun `at 200 percent text no message is cut off on a small phone`() {
+        val market = marketOf("BANKA")
+        compose.showMarket(market)
+        compose.assertAllIsWhole("Loading")
+        market.downSince.value = Instant.fromEpochSeconds(0)
+        compose.assertAllIsWhole("No connection to the exchange")
+
+        market.downSince.value = null
+        market.setPrice("BANKA", 1_005)
+        compose.searchField().performTextInput("xyz")
+        compose.assertAllIsWhole("Nothing found", "Clear the search")
+        compose.onNodeWithText("Watchlist").performClick()
+        compose.assertAllIsWhole("Your watchlist is empty")
+    }
 
     /** Everything above the list, and the first row with the longest price and change. */
     private fun assertNothingIsCutOff() {
