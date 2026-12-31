@@ -8,13 +8,10 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToIndexAction
-import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
-import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.waitUntilNodeCount
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dagger.hilt.android.testing.HiltAndroidRule
@@ -49,8 +46,7 @@ class JourneyTest {
         waitUntilNodeCount(bids, count = 5, LONG)
         val price = tapLowestBid(bids)
         await(field("Price")).assertInput(price)
-        onNode(field("Lots")).performTextReplacement("7")
-        await(hasText("Buy 7 lots")).performScrollTo().performClick()
+        placeOrder("Buy", lots = 7)
 
         val order = "Buy 7 lots of $QUIET_STOCK at $price rupiah"
         await(hasContentDescription(order, substring = true)).assertIsDisplayed()

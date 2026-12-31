@@ -28,11 +28,14 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.v2.runAndroidComposeUiTest
 import androidx.compose.ui.test.waitUntilExactlyOneExists
 import androidx.compose.ui.unit.Dp
@@ -144,6 +147,12 @@ fun SemanticsNodeInteraction.assertInput(text: String) = assert(
         it.config[SemanticsProperties.EditableText].text == text
     },
 )
+
+/** Fills in the [lots] of the open ticket and taps its button. The [side] is "Buy" or "Sell". */
+fun AppTest.placeOrder(side: String, lots: Int) {
+    onNode(field("Lots")).performTextReplacement("$lots")
+    await(hasText("$side $lots lots") and isEnabled()).performScrollTo().performClick()
+}
 
 /** Two taps that are so quick that nothing is drawn in between. */
 fun SemanticsNodeInteraction.clickTwice() = performSemanticsAction(SemanticsActions.OnClick) {
