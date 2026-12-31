@@ -10,6 +10,7 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertWidthIsEqualTo
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasAnySibling
 import androidx.compose.ui.test.hasContentDescription
@@ -561,6 +562,11 @@ abstract class AppShellCases {
                 tab("Portfolio").performClick()
                 assertAllIsWhole(*TABS.toTypedArray(), "Total value")
                 notice().assertIsWhole()
+                // A word that touches the edge of the window looks as if it was cut off there.
+                TABS.forEach {
+                    onNode(hasText(it) and hasAnyAncestor(IS_TAB), useUnmergedTree = true)
+                        .assertBetween(4.dp, width.dp - 4.dp)
+                }
                 tab("Orders").performClick()
                 assertAllIsWhole(*TABS.toTypedArray(), "No open orders")
                 tab("Market").performClick()
