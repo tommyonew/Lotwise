@@ -161,7 +161,7 @@ How to read a slice:
 - [x] **S32 [agent] Accessibility pass.** After: S31. Owns: `:core:ui`, `:feature`, `:app`. Spec: §9 accessibility.
   - Test first: every clickable element on every screen has a label and is at least 48 dp, and the theme's text colours reach 4.5 : 1 in light and dark. "Every screen" includes the bar, the rail, the banner, the sheet and the dialog of `:app`. The areas for a touch do not overlap.
   - Done when: they pass, and 200% text screenshots of all four screens show nothing cut off, also on a phone of 320 dp.
-- [ ] **S32a [agent] Market in a low window.** After: S32. Owns: `:feature:market`, `:app`. Spec: §7 Market, §9 accessibility. Split from S32 on 2027-01-01. At 200% text in a window of 592 x 360 dp, the tabs, the search and the sort leave 71 dp to the list, and 18 dp with the banner.
+- [x] **S32a [agent] Market in a low window.** After: S32. Owns: `:feature:market`, `:app`. Spec: §7 Market, §9 accessibility. Split from S32 on 2027-01-01. At 200% text in a window of 592 x 360 dp, the tabs, the search and the sort leave 71 dp to the list, and 18 dp with the banner.
   - Test first: there, the user can scroll the list over the whole space between the banner and the bar, and reaches the last row. Where two rows fit below them, the tabs, the search and the sort stay. A keyboard that opens or closes does not end the typing.
   - Done when: they pass with the real shell, a new price still composes only its own row, and a picture shows the low window with the banner.
 - [ ] **S33 [device] Speed measurements.** After: S31. Owns: `:benchmark`, `:app`, `settings.gradle.kts`, `build.gradle.kts`. Spec: §9 performance.

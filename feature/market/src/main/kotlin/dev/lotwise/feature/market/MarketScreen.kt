@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -16,6 +17,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
+import androidx.compose.material3.DividerDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconToggleButton
@@ -37,6 +39,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
@@ -47,6 +50,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.tooling.preview.PreviewLightDark
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -54,6 +58,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.lotwise.core.model.Price
 import dev.lotwise.core.model.StockCode
 import dev.lotwise.core.ui.ChangeText
+import dev.lotwise.core.ui.EmptyMessage
 import dev.lotwise.core.ui.EmptyState
 import dev.lotwise.core.ui.ErrorState
 import dev.lotwise.core.ui.LoadingState
@@ -159,13 +164,19 @@ private fun LoadedMarket(
     val focusManager = LocalFocusManager.current
     var isTyping by remember { mutableStateOf(false) }
     val direction = LocalLayoutDirection.current
-    Column(
+    val bottom = contentPadding.calculateBottomPadding()
+    val listState = rememberLazyListState()
+    val place = remember(listState) { ControlsPlace(listState) }
+    ControlsAndList(
+        place = place,
+        bottom = bottom,
+        rowHeight = usualRowHeight(),
+        isInUse = { isTyping },
         modifier = modifier.fillMaxSize().padding(
             start = contentPadding.calculateStartPadding(direction),
             top = contentPadding.calculateTopPadding(),
             end = contentPadding.calculateEndPadding(direction),
         ),
-        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         MarketControls(
             view = state.view,
@@ -174,33 +185,34 @@ private fun LoadedMarket(
             onSortClick = onSortClick,
             modifier = Modifier
                 .widthIn(max = MaxRowWidth)
-                .onFocusChanged { isTyping = it.hasFocus },
+                .onFocusChanged { isTyping = it.hasFocus }
+                .then(OnList(place)),
         )
-        val bottom = PaddingValues(bottom = contentPadding.calculateBottomPadding())
-        when {
-            state.isTabEmpty -> EmptyState(
-                title = stringResource(R.string.market_watchlist_empty_title),
-                message = stringResource(R.string.market_watchlist_empty_message),
-                modifier = Modifier.padding(bottom),
-            )
-
-            state.rows.isEmpty() ->
-                NoMatch(state.view, searchField::clearText, Modifier.padding(bottom))
-
-            else -> MarketList(
-                state = state,
-                openStock = openStock,
-                onStockClick = { code ->
-                    // This closes the keyboard too. A row that was opened with a key has the focus
-                    // itself, and keeps it.
-                    if (isTyping) focusManager.clearFocus()
-                    onStockClick(code)
-                },
-                onStarChange = onStarChange,
-                contentPadding = bottom,
-            )
-        }
+        MarketList(
+            state = state,
+            openStock = openStock,
+            onStockClick = { code ->
+                // This closes the keyboard too. A row that was opened with a key has the focus
+                // itself, and keeps it.
+                if (isTyping) focusManager.clearFocus()
+                onStockClick(code)
+            },
+            onStarChange = onStarChange,
+            onClearSearch = searchField::clearText,
+            place = place,
+            bottom = bottom,
+        )
     }
+}
+
+/** An estimate for a name on one line. It does not depend on the rows that are there at the moment. */
+@Composable
+private fun usualRowHeight(): Dp {
+    val typography = MaterialTheme.typography
+    val text = with(LocalDensity.current) {
+        typography.titleMedium.lineHeight.toDp() + typography.bodyMedium.lineHeight.toDp()
+    }
+    return text + LotwiseTheme.spacing.small * 2 + DividerDefaults.Thickness
 }
 
 /**
@@ -215,19 +227,28 @@ private fun FollowSearch(field: TextFieldState, onSearch: (String) -> Unit) {
     }
 }
 
+/** What is there in place of the rows. */
 @Composable
-private fun NoMatch(view: MarketView, onClear: () -> Unit, modifier: Modifier) {
-    val message = when (view.tab) {
-        MarketTab.All -> R.string.market_no_match_message
-        MarketTab.Watchlist -> R.string.market_no_match_in_watchlist_message
+private fun NoRows(state: MarketUiState.Loaded, onClearSearch: () -> Unit, modifier: Modifier) {
+    if (state.isTabEmpty) {
+        EmptyMessage(
+            title = stringResource(R.string.market_watchlist_empty_title),
+            message = stringResource(R.string.market_watchlist_empty_message),
+            modifier = modifier,
+        )
+    } else {
+        val message = when (state.view.tab) {
+            MarketTab.All -> R.string.market_no_match_message
+            MarketTab.Watchlist -> R.string.market_no_match_in_watchlist_message
+        }
+        EmptyMessage(
+            title = stringResource(R.string.market_no_match_title),
+            message = stringResource(message, state.view.search.trim()),
+            modifier = modifier,
+            actionLabel = stringResource(R.string.market_clear_search),
+            onAction = onClearSearch,
+        )
     }
-    EmptyState(
-        title = stringResource(R.string.market_no_match_title),
-        message = stringResource(message, view.search.trim()),
-        modifier = modifier,
-        actionLabel = stringResource(R.string.market_clear_search),
-        onAction = onClear,
-    )
 }
 
 @Composable
@@ -236,16 +257,25 @@ private fun MarketList(
     openStock: StockCode?,
     onStockClick: (StockCode) -> Unit,
     onStarChange: (StockCode, Boolean) -> Unit,
-    contentPadding: PaddingValues,
+    onClearSearch: () -> Unit,
+    place: ControlsPlace,
+    bottom: Dp,
 ) {
-    val listState = rememberLazyListState()
-    val rows = listState.steadyOrder(state.rows, state.view)
+    val rows = place.list.steadyOrder(state.rows, state.view, place::startOffset)
+    // Rows go on behind the bar. A message ends above it, where a key or TalkBack brings its button.
+    val (below, inList) = if (rows.isEmpty()) bottom to 0.dp else 0.dp to bottom
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        state = listState,
-        contentPadding = contentPadding,
+        modifier = Modifier.padding(bottom = below).belowControls(place),
+        state = place.list,
+        contentPadding = rememberListPadding(place, inList),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        if (rows.isEmpty()) {
+            // In the list, so that it scrolls together with the controls where these do.
+            item(key = "no rows") {
+                NoRows(state, onClearSearch, Modifier.fillMaxWidth().fillSpaceBelow(place))
+            }
+        }
         items(rows, key = { it.code.value }) { row ->
             MarketRowItem(
                 row = row,
