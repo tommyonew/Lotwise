@@ -68,6 +68,7 @@ private val MaxRowWidth = 640.dp
 fun MarketScreen(
     onStockClick: (StockCode) -> Unit,
     modifier: Modifier = Modifier,
+    openStock: StockCode? = null,
     contentPadding: PaddingValues = PaddingValues(),
     viewModel: MarketViewModel = hiltViewModel(),
 ) {

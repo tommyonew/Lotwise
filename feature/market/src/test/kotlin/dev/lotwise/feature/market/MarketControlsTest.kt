@@ -1,11 +1,17 @@
 package dev.lotwise.feature.market
 
+import android.app.Application
 import android.os.Looper
+import android.view.inputmethod.InputMethodManager
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.InputModeManager
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.NativeKeyEvent
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.SoftwareKeyboardController
 import androidx.compose.ui.semantics.Role
@@ -21,6 +27,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertWidthIsAtLeast
@@ -33,9 +40,12 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performKeyPress
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
@@ -44,12 +54,14 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.lotwise.core.data.FakeMarketRepository
 import dev.lotwise.core.data.stockInfo
 import dev.lotwise.core.ui.LotwiseTheme
 import kotlinx.collections.immutable.persistentListOf
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -166,6 +178,36 @@ class MarketControlsTest {
         compose.searchField().assertIsFocused()
         compose.assertSearchText("sweet")
         compose.assertRows("CACAO")
+    }
+
+    @Test
+    fun `a stock that opens ends the typing in the search, and nothing else`() {
+        val inputMethods = shadowOf(
+            ApplicationProvider.getApplicationContext<Application>()
+                .getSystemService(InputMethodManager::class.java),
+        )
+        lateinit var inputMode: InputModeManager
+        val viewModel = MarketViewModel(SavedStateHandle(), market)
+        compose.setContent {
+            inputMode = LocalInputModeManager.current
+            Screen(viewModel)
+        }
+        compose.searchField().performClick()
+        compose.searchField().performTextInput("o")
+        compose.waitForIdle()
+        assertTrue("The keyboard is not open", inputMethods.isSoftInputVisible)
+
+        compose.onNodeWithText("BANKA").performClick()
+        compose.searchField().assertIsNotFocused()
+        assertFalse("The keyboard is still open", inputMethods.isSoftInputVisible)
+        compose.assertSearchText("o")
+        compose.assertRows("AGRIX", "BANKA", "CACAO")
+
+        // Who opens a stock with the keys of a computer goes on from there to the next one.
+        compose.runOnUiThread { inputMode.requestInputMode(InputMode.Keyboard) }
+        val row = compose.onNodeWithText("CACAO").requestFocus().assertIsFocused()
+        row.performKeyInput { pressKey(Key.Enter) }
+        row.assertIsFocused()
     }
 
     /**
