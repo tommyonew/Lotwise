@@ -100,6 +100,7 @@ The exchange moves every 250 ms, and any of the 30 stocks can change in each ste
 - All screens share one connection. After a drop it tries again with growing waits, from about 1 to about 30 seconds.
 - Prices reach the screen at most once per 100 ms, as one update.
 - When one price changes, only that row of the market list is recomposed.
+- While the connection is down, a banner says from when the prices are, and old prices turn grey.
 
 Code: [`ExchangeConnection`](core/data/src/main/kotlin/dev/lotwise/core/data/ExchangeConnection.kt), [`DefaultMarketRepository`](core/data/src/main/kotlin/dev/lotwise/core/data/DefaultMarketRepository.kt). Tests: [`ExchangeConnectionTest`](core/data/src/test/kotlin/dev/lotwise/core/data/ExchangeConnectionTest.kt), and [`MarketRecompositionTest`](feature/market/src/test/kotlin/dev/lotwise/feature/market/MarketRecompositionTest.kt), which counts the recompositions.
 
@@ -114,8 +115,6 @@ I build Lotwise with Claude Code, and the way of working is part of the reposito
 
 ## What is not finished
 
-- Market list and stock side by side on a tablet
-- A banner and marked prices while the connection is down. The order button is already disabled then.
 - One test of the whole journey, with a lost reply in the middle
 - A full accessibility check of every screen
 - Speed measurements on a real phone. There are no numbers here until they are measured.
