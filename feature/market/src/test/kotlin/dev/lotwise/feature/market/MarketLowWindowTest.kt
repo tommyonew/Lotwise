@@ -90,6 +90,8 @@ class MarketLowWindowTest {
         assertNotEquals(before["STOKB"], compose.rows()["STOKB"])
         // One more can be ready below them.
         assertTrue("$new", compositions.runs.getValue("MarketRowItem") <= new.size + 1)
+        // The place of the controls changes with every step, and nothing is composed for that.
+        assertEquals(null, compositions.runs["LoadedMarket"])
         assertEquals(null, compositions.runs["MarketControls"])
     }
 
