@@ -13,7 +13,7 @@ import kotlinx.coroutines.flow.stateIn
 
 /** What the app shows around the screens, whatever is open. */
 internal data class ShellUiState(
-    /** The time of the last prices, while the link is down. Null while they are live. */
+    /** The time of the last prices, while the link is down. Null while they are live or unknown. */
     val pricesFrom: Instant? = null,
 )
 
@@ -27,6 +27,13 @@ class ShellViewModel @Inject constructor(repository: MarketRepository) : ViewMod
      * and lose its place.
      */
     internal val uiState: StateFlow<ShellUiState> = repository.quotes
-        .map { ShellUiState(pricesFrom = it.downSince) }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ShellUiState())
+        .map { (prices, downSince) ->
+            ShellUiState(pricesFrom = downSince.takeIf { prices != null })
+        }
+        .stateIn(
+            viewModelScope,
+            // Not with the old state after longer in the background: the link can be up by then.
+            SharingStarted.WhileSubscribed(5_000, replayExpirationMillis = 0),
+            ShellUiState(),
+        )
 }
