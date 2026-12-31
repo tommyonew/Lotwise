@@ -1,8 +1,12 @@
 package dev.lotwise.core.ui
 
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.test.SemanticsMatcher.Companion.keyIsDefined
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.SemanticsNodeInteractionsProvider
 import androidx.compose.ui.test.performSemanticsAction
@@ -42,7 +46,9 @@ fun SemanticsNodeInteraction.assertIsWhole(
     assertTrue("\"$text\" is too wide", width <= layout.size.width + 1)
     assertTrue("\"$text\" is too high", height <= layout.size.height + 1)
     val node = fetchSemanticsNode()
-    assertEquals("On screen: \"$text\"", node.size, node.boundsInRoot.roundToIntRect().size)
+    // Compose cuts off what is outside of a list or a surface, but not what is outside of the window.
+    val visible = node.boundsInRoot.intersect(node.window())
+    assertEquals("On screen: \"$text\"", node.size, visible.roundToIntRect().size)
     return this
 }
 
@@ -51,7 +57,11 @@ fun SemanticsNodeInteraction.assertIsWhole(
  * other. The [expected] ones are among them.
  */
 fun SemanticsNodeInteractionsProvider.assertAllIsWhole(vararg expected: String) {
-    val texts = onAllNodes(keyIsDefined(SemanticsProperties.Text), useUnmergedTree = true)
+    // An empty one only keeps the space of a line.
+    val isText = SemanticsMatcher("Has a text") { node ->
+        node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.isNotEmpty() }
+    }
+    val texts = onAllNodes(isText, useUnmergedTree = true)
     val nodes = texts.fetchSemanticsNodes()
     val shown = nodes.indices.map { texts[it].assertIsWhole().textLayout().layoutInput.text.text }
     assertEquals(emptySet<String>(), expected.toSet() - shown.toSet())
@@ -60,4 +70,9 @@ fun SemanticsNodeInteractionsProvider.assertAllIsWhole(vararg expected: String) 
             assertFalse("$node is on $it", node.boundsInRoot.overlaps(it.boundsInRoot))
         }
     }
+}
+
+/** The area of the window that the element is in. */
+internal fun SemanticsNode.window(): Rect = with((root as ViewRootForTest).view) {
+    Rect(0f, 0f, width.toFloat(), height.toFloat())
 }

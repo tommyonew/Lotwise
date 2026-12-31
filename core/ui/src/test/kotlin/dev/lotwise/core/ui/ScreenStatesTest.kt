@@ -84,6 +84,7 @@ class ScreenStatesTest {
         show { EmptyState("No orders yet", "Buy a stock first.", actionLabel = "Go") }
 
         compose.onNodeWithText("Go").assertTouchHeightIsEqualTo(48.dp)
+        compose.assertControls("Go")
     }
 
     @Test
