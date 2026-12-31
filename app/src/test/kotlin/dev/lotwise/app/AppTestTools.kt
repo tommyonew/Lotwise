@@ -1,5 +1,6 @@
 package dev.lotwise.app
 
+import android.view.accessibility.AccessibilityManager
 import androidx.activity.ComponentDialog
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.Composer
@@ -9,6 +10,7 @@ import androidx.compose.runtime.InternalComposeTracingApi
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.platform.WindowInfo
@@ -22,6 +24,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
@@ -32,10 +35,13 @@ import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.isSelected
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeWithVelocity
 import androidx.compose.ui.test.v2.runAndroidComposeUiTest
 import androidx.compose.ui.test.waitUntilExactlyOneExists
 import androidx.compose.ui.unit.Dp
@@ -59,6 +65,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.shadows.ShadowDialog
 
 const val PHONE = "w360dp-h800dp"
@@ -169,6 +176,38 @@ fun SemanticsNodeInteraction.assertBetween(left: Dp, right: Dp) {
     val bounds = getBoundsInRoot()
     val isBetween = bounds.left >= left && bounds.right <= right
     assertTrue("$bounds is not between $left and $right", isBetween)
+}
+
+/** Nothing of the element is above the [top] or below the [bottom], where a bar can cover it. */
+fun SemanticsNodeInteraction.assertIsBetween(top: Dp, bottom: Dp): SemanticsNodeInteraction {
+    val bounds = getUnclippedBoundsInRoot()
+    val isBetween = bounds.top >= top && bounds.bottom <= bottom
+    assertTrue("$bounds is not between $top and $bottom", isBetween)
+    return this
+}
+
+/** A finger goes [up] from the middle of the element, or down, and stops before it lets go. */
+fun SemanticsNodeInteraction.drag(up: Dp) = performTouchInput {
+    swipeWithVelocity(center, center - Offset(0f, up.toPx()), endVelocity = 0f)
+}
+
+/** TalkBack goes to these [texts] in this order, and perhaps to others in between. */
+fun AppTest.assertTalkBackOrder(vararg texts: String) {
+    val nodes = texts.map { onNodeWithText(it).fetchSemanticsNode() }
+    val root = nodes.first().root as ViewRootForTest
+    shadowOf(root.view.context.getSystemService(AccessibilityManager::class.java)).setEnabled(true)
+    root.forceAccessibilityForTesting(true)
+    waitForIdle()
+    val talkBack = root.view.accessibilityNodeProvider
+    // Android keeps the order to itself. Compose tells it in this way, for tests alone.
+    val key = "android.view.accessibility.extra.EXTRA_DATA_TEST_TRAVERSALBEFORE_VAL"
+    val order = generateSequence(nodes.first().id) { id ->
+        val info = checkNotNull(talkBack.createAccessibilityNodeInfo(id))
+        talkBack.addExtraDataToAccessibilityNodeInfo(id, info, key, null)
+        info.extras.getInt(key, -1).takeIf { it != -1 }
+    }
+    val names = nodes.map { it.id }.zip(texts).toMap()
+    assertEquals(texts.toList(), order.take(100).mapNotNull { names[it] }.toList())
 }
 
 /** captureScreen of :core:ui cannot do it, because the screens need an activity with Hilt. */

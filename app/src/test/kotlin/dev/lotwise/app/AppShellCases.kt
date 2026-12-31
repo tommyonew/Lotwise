@@ -4,12 +4,15 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertWidthIsEqualTo
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasAnySibling
@@ -28,6 +31,8 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
@@ -66,6 +71,7 @@ import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -515,6 +521,147 @@ abstract class AppShellCases {
         }
 
     @Test
+    fun `in a low window with large text, the list can have all the space down to the bar`() {
+        for (hasBanner in listOf(false, true)) {
+            appTest(LOW_WINDOW, fontScale = 2f) {
+                if (hasBanner) dropLink()
+                // Right below the banner, if there is one.
+                val top = tab("All").getBoundsInRoot().top
+                assertEquals(hasBanner, top > 0.dp)
+                val bar = tab("Market").getBoundsInRoot().top
+                val list = onNode(hasScrollToIndexAction())
+
+                // At first, the controls cover almost everything, so the finger is on them.
+                onNodeWithText("Change").drag(up = 150.dp)
+                assertRowsFill(top, bar)
+                onNode(field("Search")).drag(up = 100.dp)
+                assertRowsFill(top, bar)
+                onNode(field("Search")).assertIsNotDisplayed()
+
+                val last = STOCKS.maxOf { it.code.value }
+                repeat(20) { list.performTouchInput { swipeUp(startY = centerY, endY = 0f) } }
+                row(last).assertIsBetween(top, bar)
+                // Nothing that is scrolled away takes this touch.
+                openStock(last)
+                stock(last).assertIsDisplayed()
+                back()
+                row(last).assertIsBetween(top, bar)
+
+                repeat(20) { list.performTouchInput { swipeDown(startY = 0f, endY = centerY) } }
+                assertEquals(top, tab("All").getBoundsInRoot().top)
+                tab("Watchlist").performClick()
+                onNodeWithText("Your watchlist is empty").assertExists()
+                tab("All").performClick()
+                onNodeWithText("Change").performClick().assertIsSelected()
+                onNode(field("Search")).performTextInput("ambrv")
+                row("AMBRV").assertExists()
+                row(last).assertDoesNotExist()
+            }
+        }
+    }
+
+    @Test
+    fun `where two rows fit below them, the tabs, the search and the sort do not scroll away`() {
+        val windows = listOf(
+            *arrayOf(PHONE to 1f, PHONE to 2f),
+            // At 200 percent, only a wide one still has the search and the sort on one line.
+            *arrayOf("w640dp-h360dp-land" to 1f, "w800dp-h360dp-land" to 2f),
+            "w1280dp-h800dp-land" to 1f,
+        )
+        for ((window, fontScale) in windows) {
+            appTest(window, fontScale) {
+                val controls = listOf(tab("All"), onNode(field("Search")), onNodeWithText("Change"))
+                val places = controls.map { it.getBoundsInRoot() }
+                row("AMBRV").drag(up = 300.dp)
+                row("AMBRV").assertIsNotDisplayed()
+                assertEquals("$window $fontScale", places, controls.map { it.getBoundsInRoot() })
+            }
+        }
+    }
+
+    @Test
+    fun `in a low window, the keyboard leaves the search in use, and its results can be read`() =
+        appTest(LOW_WINDOW, fontScale = 2f) {
+            val visible = 160.dp
+            val search = onNode(field("Search"))
+            search.performClick()
+            setInsets(keyboard = 200)
+            search.performTextInput("am")
+            search.assertIsFocused().assertIsBetween(0.dp, visible)
+
+            search.drag(up = 200.dp)
+            row("AMBRV").assertIsBetween(0.dp, visible)
+            search.assertIsNotDisplayed().assertIsFocused()
+            // Who types on sees it.
+            search.performTextInput("b")
+            search.assertIsBetween(0.dp, visible)
+
+            setInsets(keyboard = 0)
+            search.assertIsFocused().assertInput("amb")
+            search.performTextInput("r")
+            search.assertInput("ambr")
+        }
+
+    @Test
+    fun `a window that only the keyboard makes low keeps the search in use, too`() =
+        appTest("w800dp-h360dp-land", fontScale = 2f) {
+            val first = row("AMBRV").getBoundsInRoot()
+            val search = onNode(field("Search"))
+            val place = search.getBoundsInRoot()
+            row("AMBRV").drag(up = 300.dp)
+            search.performClick()
+            // It slides in and out.
+            listOf(50, 100, 150, 200).forEach { setInsets(keyboard = it) }
+            search.assertIsFocused()
+            assertEquals(place, search.getBoundsInRoot())
+
+            // The next letter does not take the results away again.
+            search.performTextInput("a")
+            search.drag(up = 50.dp)
+            val moved = search.getBoundsInRoot()
+            assertNotEquals(place, moved)
+            search.performTextInput("m")
+            assertEquals(moved, search.getBoundsInRoot())
+
+            listOf(150, 100, 50, 0).forEach { setInsets(keyboard = it) }
+            search.assertIsFocused().assertInput("am")
+            // Everything above the list stays again, and hides no row.
+            assertEquals(place, search.getBoundsInRoot())
+            assertEquals(first, row("AMBRV").getBoundsInRoot())
+        }
+
+    @Test
+    fun `in a low window with large text, a message in place of the rows can be read and used`() =
+        appTest(LOW_WINDOW, fontScale = 2f) {
+            dropLink()
+            val top = tab("All").getBoundsInRoot().top
+            val bar = tab("Market").getBoundsInRoot().top
+            tab("Watchlist").performClick()
+            onNodeWithText("Change").drag(up = 200.dp)
+            val explanation = "To add a stock, tap the star beside it in the tab All."
+            for (text in listOf("Your watchlist is empty", explanation)) {
+                val part = onNodeWithText(text, useUnmergedTree = true)
+                part.assertIsWhole().assertIsBetween(top, bar)
+            }
+            onNodeWithText(explanation).drag(up = -300.dp)
+            tab("All").performClick()
+
+            onNode(field("Search")).performTextInput("xyz")
+            onNodeWithText("Change").drag(up = 170.dp)
+            onNodeWithText("Nothing found", useUnmergedTree = true).assertIsBetween(top, bar)
+            onNodeWithText("Nothing found").drag(up = 200.dp)
+            onNodeWithText("Clear the search").assertIsBetween(top, bar).performClick()
+            row("AMBRV").assertExists()
+        }
+
+    @Test
+    fun `TalkBack reads the controls of a low window, then the rows, and then the bar`() =
+        appTest(LOW_WINDOW, fontScale = 2f) {
+            val controls = arrayOf("All", "Watchlist", "Search", "Code", "Change", "Value")
+            assertTalkBackOrder(*controls, "AMBRV", *TABS.toTypedArray())
+        }
+
+    @Test
     fun `everything that can be used has a label and at least 48 dp to touch`() {
         // With the bar, the same on a small phone with large text, with the rail, and side by side.
         val windows = listOf(360 to 1f, 320 to 2f, 600 to 1f, 840 to 1f)
@@ -755,6 +902,16 @@ abstract class AppShellCases {
         }
     }
 
+    @Test
+    fun `pictures of a low window with large text`() = inJakarta {
+        appTest("$LOW_WINDOW-notnight-xhdpi", fontScale = 2f) {
+            dropLink()
+            capture("low-market")
+            onNodeWithText("Change").drag(up = 250.dp)
+            capture("low-market-scrolled")
+        }
+    }
+
     private fun dropLink() {
         fakeMarket.downSince.value = DROP
     }
@@ -769,6 +926,15 @@ abstract class AppShellCases {
         openStock("AMBRV")
         onNodeWithText("Buy").performClick()
         onNodeWithText("Buy 1 lot").performScrollTo().assertIsDisplayed()
+    }
+
+    /** The rows are all there is between these lines, and one of them can be read. */
+    private fun AppTest.assertRowsFill(top: Dp, bottom: Dp) {
+        val rows = onAllNodes(hasContentDescription(" rupiah, ", substring = true))
+        val places = rows.fetchSemanticsNodes().indices.map { rows[it].getUnclippedBoundsInRoot() }
+        val isFull = places.any { it.top <= top } && places.any { it.bottom >= bottom }
+        val isReadable = places.any { it.top >= top && it.bottom <= bottom }
+        assertTrue("$places from $top to $bottom", isFull && isReadable)
     }
 
     /** Below the banner, the [first] element of a screen is as near with a status bar as without. */
@@ -852,6 +1018,9 @@ abstract class AppShellCases {
 
     private companion object {
         val AMBRV = StockCode("AMBRV")
+
+        /** A phone on its side that still has the bar. */
+        const val LOW_WINDOW = "w592dp-h360dp-land"
 
         /** 10:32:00 in Jakarta. */
         val TRADING_TIME = Instant.parse("2026-12-28T03:32:00Z")
