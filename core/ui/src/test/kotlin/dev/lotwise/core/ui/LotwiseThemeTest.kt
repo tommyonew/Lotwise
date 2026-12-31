@@ -5,6 +5,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -28,6 +29,26 @@ class LotwiseThemeTest {
                 val (text, background) = colors
                 val contrast = contrast(text, background)
                 assertTrue("$name: $pair has a contrast of $contrast", contrast >= 4.5f)
+            }
+        }
+    }
+
+    // The row of the open stock and the bars of the order book have the colours of containers.
+    @Test
+    fun `an old price is readable on a marked row, on a bar of the book and on a fading flash`() {
+        readThemes().forEach { (name, theme) ->
+            val row = theme.colors.primaryContainer
+            val backgrounds = mutableListOf(row, theme.colors.tertiaryContainer)
+            for (background in listOf(theme.colors.surface, row)) {
+                for (flash in listOf(theme.prices.flashUp, theme.prices.flashDown)) {
+                    (0..20).mapTo(backgrounds) {
+                        flash.copy(alpha = it / 20f).compositeOver(background)
+                    }
+                }
+            }
+            backgrounds.forEach {
+                val contrast = contrast(theme.prices.stale, it)
+                assertTrue("$name: $it has a contrast of $contrast", contrast >= 4.5f)
             }
         }
     }
@@ -98,6 +119,7 @@ class LotwiseThemeTest {
             "up" to prices.up,
             "down" to prices.down,
             "unchanged" to prices.unchanged,
+            "stale" to prices.stale,
         )
         val onSurfaces = texts.flatMap { (text, color) ->
             (surfaces + flashes).map { (name, background) ->
@@ -116,13 +138,6 @@ class LotwiseThemeTest {
             "inverseOnSurface" to (colors.inverseOnSurface to colors.inverseSurface),
             "inversePrimary" to (colors.inversePrimary to colors.inverseSurface),
         )
-    }
-
-    /** The contrast ratio of the accessibility guidelines (WCAG 2), from 1 to 21. */
-    private fun contrast(one: Color, other: Color): Float {
-        val lighter = maxOf(one.luminance(), other.luminance())
-        val darker = minOf(one.luminance(), other.luminance())
-        return (lighter + 0.05f) / (darker + 0.05f)
     }
 
     private fun Typography.styles() = mapOf(

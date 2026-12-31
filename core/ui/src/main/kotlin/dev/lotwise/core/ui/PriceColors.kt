@@ -17,9 +17,14 @@ data class PriceColors(
     val flashUp: Color,
     val flashDown: Color,
 ) {
-    fun of(direction: PriceDirection): Color = when (direction) {
-        PriceDirection.Up -> up
-        PriceDirection.Down -> down
-        PriceDirection.Unchanged -> unchanged
+    val stale: Color get() = TODO()
+
+    fun of(direction: PriceDirection, isStale: Boolean = false): Color = when {
+        isStale -> TODO()
+        direction == PriceDirection.Up -> up
+        direction == PriceDirection.Down -> down
+        else -> unchanged
     }
+
+    fun ofPlain(isStale: Boolean): Color = TODO()
 }

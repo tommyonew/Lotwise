@@ -2,6 +2,7 @@ package dev.lotwise.core.ui
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import dev.lotwise.core.model.Lots
 import dev.lotwise.core.model.Price
@@ -49,3 +50,6 @@ fun PriceChange.spoken(): String {
         PriceDirection.Unchanged -> stringResource(R.string.ui_spoken_change_none)
     }
 }
+
+@Composable
+fun Modifier.spokenAsStale(isStale: Boolean): Modifier = TODO()
