@@ -27,9 +27,6 @@ internal class AppWork @Inject constructor(
         whileVisible = scope.launch {
             launch { orders.applyOrderEvents() }
             launch { market.saveLastPricesAtSessionEnds() }
-            // Without a collector, the market forgets its prices. After a longer visit to another
-            // tab, the list would then load again and lose its place.
-            launch { market.quotes.collect() }
         }
     }
 
