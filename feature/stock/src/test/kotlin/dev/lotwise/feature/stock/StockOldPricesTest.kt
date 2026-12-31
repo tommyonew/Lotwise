@@ -155,8 +155,10 @@ class StockOldPricesTest {
 
     /** Of each element that TalkBack reads as a whole, with everything that is in it. */
     private fun assertStates(expected: List<String>) {
-        val ofTheDay = listOf("1,005", "1,010", "1,030", "990", "980", "1,225", "835")
-            .map { hasAnyChild(hasContentDescription("$it rupiah")) }
+        // The last price is found by its change, because the flash lies between it and the element.
+        val ofTheDay = listOf("1,010", "1,030", "990", "980", "1,225", "835").map { "$it rupiah" }
+            .plus("up 2.55 percent")
+            .map { hasAnyChild(hasContentDescription(it)) }
         val levels = listOf(BID, OFFER).map { hasContentDescription(it) }
         (ofTheDay + levels).forEach {
             val element = compose.onNode(it, useUnmergedTree = true)
