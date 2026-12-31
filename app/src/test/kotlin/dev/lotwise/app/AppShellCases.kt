@@ -1,5 +1,6 @@
 package dev.lotwise.app
 
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
@@ -23,6 +24,7 @@ import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
@@ -558,6 +560,26 @@ abstract class AppShellCases {
             }
         }
     }
+
+    @Test
+    fun `in a low window, a touch on the banner does not reach the tab behind it`() =
+        appTest(LOW_WINDOW, fontScale = 2f) {
+            dropLink()
+            val watchlist = tab("Watchlist")
+            val edge = watchlist.getBoundsInRoot().top
+            watchlist.drag(up = 50.dp)
+            val place = watchlist.getUnclippedBoundsInRoot()
+            assertTrue("$place", place.top < edge - 10.dp && place.bottom > edge + 10.dp)
+            fun touch(y: Dp) = onRoot().performTouchInput {
+                click(Offset(x = (place.left + 20.dp).toPx(), y = y.toPx()))
+            }
+
+            touch(edge - 5.dp)
+            watchlist.assertIsNotSelected()
+            // The part of it that is below the banner still works.
+            touch(edge + 5.dp)
+            watchlist.assertIsSelected()
+        }
 
     @Test
     fun `where two rows fit below them, the tabs, the search and the sort do not scroll away`() {
