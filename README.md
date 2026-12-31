@@ -27,6 +27,8 @@ It is written in Kotlin with Jetpack Compose. The interesting part is what a tra
 
 These pictures come from the screenshot tests. The tests draw each of these screens in light mode, in dark mode, on a tablet and with 200% text, and fail when a picture changes.
 
+Other tests go through every screen and check that [everything you can tap](core/ui/src/testFixtures/kotlin/dev/lotwise/core/ui/Controls.kt) has a label for TalkBack, is at least 48 dp in size and does not overlap its neighbour, and that [no text is cut off](core/ui/src/testFixtures/kotlin/dev/lotwise/core/ui/WholeText.kt) at 200%.
+
 ## Run it
 
 You need JDK 21, the Android SDK with platform 37.1, and a phone or an emulator with Android 9 or newer.
@@ -119,7 +121,7 @@ I build Lotwise with Claude Code, and the way of working is part of the reposito
 
 ## What is not finished
 
-- A full accessibility check of every screen
+- A try on a real phone, also with TalkBack. So far, only tests on the computer check the accessibility.
 - Speed measurements on a real phone. There are no numbers here until they are measured.
 
 ## Left out on purpose
