@@ -291,6 +291,15 @@ On a phone, a bottom bar holds Market, Orders and Portfolio. From 600 dp width i
 
 **Portfolio**: total value, available cash, held cash, realised and unrealised profit, and one row per position. Tapping a row opens the stock.
 
+**Lost connection**, while the last prices are known:
+
+- One banner for the whole app says that there is no connection and from when the prices are. It lies above the content of every tab, beside the rail, and does not scroll away. With two sides, it is there once, above both.
+- Every price that would change now is grey instead of green, red or black, and TalkBack says that it is not live: the rows of Market, the prices of the day and the order book of Stock, and in Portfolio everything that comes from a last price. The arrows stay. The chart and the latest trades stay as they are, because they show their own times.
+- The ticket says why its button is disabled.
+- All of it goes away with the first prices after the reconnect.
+
+Before the first price, there is no banner, and each screen shows its own error state.
+
 **Every screen** has a designed loading, empty and error state. After the system kills the process, the back stack, the search text, the chosen tab and sort, and a half-filled ticket come back.
 
 ---
