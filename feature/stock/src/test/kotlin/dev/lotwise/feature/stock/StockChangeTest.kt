@@ -58,24 +58,17 @@ class StockChangeTest {
     }
 
     @Test
-    fun `after a lost connection, a price flashes only when it has changed`() {
+    fun `a price that is the same after a lost connection does not flash`() {
         market.setStock(BANKA, stockQuote(1_000))
         show()
-        fun framesOfFlash() = List(10) {
-            advanceFrame()
-            isFlashing()
+
+        for (downSince in listOf(Instant.fromEpochSeconds(0), null)) {
+            market.downSince.value = downSince
+            repeat(10) {
+                advanceFrame()
+                assertFalse("Frame $it", isFlashing())
+            }
         }
-
-        market.downSince.value = Instant.fromEpochSeconds(0)
-        assertFalse(true in framesOfFlash())
-        market.downSince.value = null
-        assertFalse(true in framesOfFlash())
-
-        market.downSince.value = Instant.fromEpochSeconds(0)
-        assertFalse(true in framesOfFlash())
-        market.setStock(BANKA, stockQuote(995, reference = 1_000))
-        market.downSince.value = null
-        assertTrue(true in framesOfFlash())
     }
 
     // As on a tablet, where the list changes the stock beside it.

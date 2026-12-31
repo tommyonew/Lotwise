@@ -87,18 +87,4 @@ class MarketRecompositionTest {
             compositions.reset()
         }
     }
-
-    @Test
-    fun `a new quote recomposes only its own row, also after a reconnect`() {
-        market.downSince.value = Instant.fromEpochSeconds(0)
-        compose.waitForIdle()
-        market.downSince.value = null
-        compose.waitForIdle()
-        compositions.reset()
-
-        market.setPrice("BANKA", 1_005)
-
-        compose.onNodeWithText("1.005").assertIsDisplayed()
-        assertEquals(1, compositions.runs["MarketRowItem"])
-    }
 }

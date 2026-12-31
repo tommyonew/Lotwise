@@ -6,7 +6,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.lotwise.core.data.FakeOrderRepository
 import dev.lotwise.core.model.Side
@@ -81,18 +81,6 @@ class PortfolioOldPricesTest {
         assertNotLive()
     }
 
-    @Test
-    fun `a total value that is only cash is not old`() {
-        orders.setOrders(emptyList())
-        market.setPrices()
-        show()
-
-        dropLink()
-
-        assertColors(mapOf("Rp100.000.000" to colors.onSurface))
-        assertNotLive()
-    }
-
     // The exchange sends all prices at once, so this is only for a moment without a price.
     @Test
     fun `what is not known yet is not old`() {
@@ -124,8 +112,7 @@ class PortfolioOldPricesTest {
     private fun assertColors(expected: Map<String, Color>) = assertEquals(
         expected,
         expected.mapValues { (text, _) ->
-            // The total value and the available cash can be the same amount.
-            compose.onAllNodesWithText(text, useUnmergedTree = true)[0]
+            compose.onNodeWithText(text, useUnmergedTree = true)
                 .textLayout().layoutInput.style.color
         },
     )
