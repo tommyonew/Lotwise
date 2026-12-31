@@ -22,10 +22,12 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.performClick
@@ -81,8 +83,9 @@ fun AppTest.row(code: String) = onNode(isRow(code))
 
 fun AppTest.openStock(code: String) = row(code).performClick()
 
-/** The name above an open stock. A row of the list is not a heading. */
-fun AppTest.stock(code: String) = onNode(hasText(code) and isHeading())
+/** The name above an open stock. A row of the list is no heading, but a ticket has the same one. */
+fun AppTest.stock(code: String) =
+    onNode(hasText(code) and isHeading() and !hasAnyAncestor(isDialog()))
 
 /** Goes to the window on top, as Android does it. */
 fun AppTest.back() = runOnUiThread {

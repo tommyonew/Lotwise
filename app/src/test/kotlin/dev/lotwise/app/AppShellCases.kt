@@ -10,6 +10,7 @@ import androidx.compose.ui.test.assertWidthIsEqualTo
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasAnySibling
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.isDialog
@@ -265,7 +266,7 @@ abstract class AppShellCases {
                 .performScrollToNode(hasContentDescription("Bid, ", substring = true))
             val bid = onNodeWithContentDescription("Bid, 1,070 rupiah, 10 lots")
             onNode(field("Search")).performTextInput("o")
-            onNode(hasScrollToIndexAction() and hasAnyDescendant(isRow("AMBRV")))
+            onNode(hasScrollToIndexAction() and hasAnySibling(field("Search")))
                 .performScrollToNode(isRow("QUORB"))
             val places = row("QUORB").getBoundsInRoot() to bid.getBoundsInRoot()
             onNodeWithText("Buy").performClick()
