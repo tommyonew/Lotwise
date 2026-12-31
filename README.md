@@ -81,7 +81,11 @@ The app sends an order and the connection breaks before the reply. The order may
 - Without a reply, the order stays open as "Checking with the exchange", and its cash stays reserved.
 - After every reconnect, the app asks the exchange about each unfinished order and adds the fills that it missed, in the order in which they happened.
 
-Code: [`DefaultOrderRepository`](core/data/src/main/kotlin/dev/lotwise/core/data/DefaultOrderRepository.kt). Tests: [`OrderRecoveryTest`](core/data/src/test/kotlin/dev/lotwise/core/data/OrderRecoveryTest.kt), and [`OrderRandomTest`](core/data/src/test/kotlin/dev/lotwise/core/data/OrderRandomTest.kt), which trades at random on the real database while the link breaks and the app is closed.
+Code: [`DefaultOrderRepository`](core/data/src/main/kotlin/dev/lotwise/core/data/DefaultOrderRepository.kt). Tests:
+
+- [`WholeJourneyTest`](app/src/test/kotlin/dev/lotwise/app/WholeJourneyTest.kt) buys 9 lots in the real app, sells 3 and loses the reply. At the end there is one sell, and 6 lots are left.
+- [`OrderRecoveryTest`](core/data/src/test/kotlin/dev/lotwise/core/data/OrderRecoveryTest.kt) covers orders, replies and changes that get lost on the way.
+- [`OrderRandomTest`](core/data/src/test/kotlin/dev/lotwise/core/data/OrderRandomTest.kt) trades at random on the real database while the link breaks and the app is closed.
 
 ### 2. Money that always adds up
 
@@ -115,7 +119,6 @@ I build Lotwise with Claude Code, and the way of working is part of the reposito
 
 ## What is not finished
 
-- One test of the whole journey, with a lost reply in the middle
 - A full accessibility check of every screen
 - Speed measurements on a real phone. There are no numbers here until they are measured.
 
