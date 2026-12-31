@@ -37,6 +37,7 @@ import dev.lotwise.core.ui.LotwiseTheme
 import dev.lotwise.core.ui.format
 import dev.lotwise.core.ui.formatPlain
 import dev.lotwise.core.ui.spoken
+import dev.lotwise.core.ui.spokenAsStale
 import kotlin.time.Duration
 import kotlinx.collections.immutable.persistentListOf
 
@@ -116,13 +117,16 @@ private fun PortfolioList(
                 )
             }
         }
-        items(state.positions, key = { it.code.value }) { PositionItem(it, onStockClick, content) }
+        items(state.positions, key = { it.code.value }) {
+            PositionItem(it, state.isStale && it.worth != null, onStockClick, content)
+        }
     }
 }
 
 @Composable
 private fun PositionItem(
     row: PositionRow,
+    isStale: Boolean,
     onStockClick: (StockCode) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -134,6 +138,7 @@ private fun PositionItem(
                     onStockClick(row.code)
                 }
                 .spokenAs(row.spoken())
+                .spokenAsStale(isStale)
                 .padding(horizontal = spacing.medium, vertical = spacing.small),
             first = {
                 val muted = MaterialTheme.colorScheme.onSurfaceVariant
@@ -150,8 +155,12 @@ private fun PositionItem(
             },
             second = {
                 Column(horizontalAlignment = Alignment.End) {
-                    AmountText(row.worth?.value, MaterialTheme.typography.titleMedium)
-                    ProfitText(row.worth?.profit, MaterialTheme.typography.bodyMedium)
+                    AmountText(
+                        amount = row.worth?.value,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = LotwiseTheme.prices.ofPlain(isStale),
+                    )
+                    ProfitText(row.worth?.profit, isStale, MaterialTheme.typography.bodyMedium)
                 }
             },
         )

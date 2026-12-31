@@ -13,6 +13,9 @@ internal sealed interface PortfolioUiState {
     /**
      * The [totalValue] and the [unrealisedProfit] are null while the price of a position is not
      * known. That is before the very first connection.
+     *
+     * With [isStale], the link is down, and what comes from a last price is not live. Without a
+     * position that has a price, nothing does: the [totalValue] is then only cash.
      */
     data class Loaded(
         val totalValue: Rupiah?,
