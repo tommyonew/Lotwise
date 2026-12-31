@@ -185,7 +185,11 @@ abstract class AppShellCases {
 
     @Test
     fun `from 840 dp on, the list and the stock are side by side`() = appTest(SMALLEST_WIDE) {
+        tab("Orders").performClick()
+        tab("Market").performClick()
         onNodeWithText("Choose a stock").assertIsDisplayed()
+        // Or the keyboard would come up without a tap.
+        onNode(field("Search")).assertIsNotFocused()
         openStock("AMBRV")
         onNodeWithText("Choose a stock").assertDoesNotExist()
         stock("AMBRV").assertIsDisplayed()
@@ -194,8 +198,6 @@ abstract class AppShellCases {
         val buy = onNodeWithText("Buy").getBoundsInRoot()
         assertTrue("$star is not left of $buy", star.right <= buy.left)
         onNodeWithContentDescription("Back").assertDoesNotExist()
-        // Or the keyboard would come up without a tap.
-        onNode(field("Search")).assertIsNotFocused()
     }
 
     @Test
@@ -474,9 +476,10 @@ abstract class AppShellCases {
         for ((suffix, window) in PICTURES) {
             appTest(window, fontScale = if (suffix == "large-text") 2f else 1f) {
                 capture("shell-$suffix")
-                openStock("AMBRV")
+                // Not by touch: the wave of a tap in the list or in the button would be in the
+                // picture, because both stay on the screen.
+                row("AMBRV").performSemanticsAction(SemanticsActions.OnClick)
                 capture("shell-stock-$suffix")
-                // Not by touch: beside a dialog, the wave in the button would be in the picture.
                 onNodeWithText("Buy").performSemanticsAction(SemanticsActions.OnClick)
                 capture("shell-ticket-$suffix")
             }
