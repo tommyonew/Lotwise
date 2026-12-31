@@ -37,6 +37,8 @@ import dev.lotwise.core.data.stockQuote
 import dev.lotwise.core.model.Lots
 import dev.lotwise.core.model.Price
 import dev.lotwise.core.model.Rupiah
+import dev.lotwise.core.ui.assertAllIsWhole
+import dev.lotwise.core.ui.assertControls
 import dev.lotwise.core.ui.assertIsWhole
 import dev.lotwise.core.ui.textLayout
 import kotlin.time.Instant
@@ -197,6 +199,37 @@ class StockScreenTest {
         assertInTheMiddleOfTheFreeSpace("No connection to the exchange")
     }
 
+    @Test
+    @Config(qualifiers = "w360dp-h2600dp")
+    fun `everything that can be used has a label and at least 48 dp to touch`() = assertUsable()
+
+    @Test
+    @Config(qualifiers = "w320dp-h2600dp", fontScale = 2f)
+    fun `at 200 percent text on a small phone, a finger still hits everything`() = assertUsable()
+
+    private fun assertUsable() {
+        market.setStock(
+            code = BANKA,
+            bids = levels(1_000 to 5, 995 to 4, 990 to 3, 985 to 2, 980 to 1),
+            offers = levels(1_005 to 6, 1_010 to 7, 1_015 to 8, 1_020 to 9, 1_025 to 10),
+        )
+        compose.showStock(market)
+        compose.assertControls(
+            "Bid, 1,000 rupiah, 5 lots",
+            "Bid, 995 rupiah, 4 lots",
+            "Bid, 990 rupiah, 3 lots",
+            "Bid, 985 rupiah, 2 lots",
+            "Bid, 980 rupiah, 1 lot",
+            "Offer, 1,005 rupiah, 6 lots",
+            "Offer, 1,010 rupiah, 7 lots",
+            "Offer, 1,015 rupiah, 8 lots",
+            "Offer, 1,020 rupiah, 9 lots",
+            "Offer, 1,025 rupiah, 10 lots",
+            "Buy",
+            "Sell",
+        )
+    }
+
     // The window is high enough for the whole content, so that every text is on the screen.
     @Test
     @Config(qualifiers = "w360dp-h2600dp", fontScale = 1f)
@@ -213,6 +246,18 @@ class StockScreenTest {
     @Test
     @Config(qualifiers = "w320dp-h2600dp", fontScale = 2f)
     fun `at 200 percent text nothing is cut off on a small phone`() = assertNothingIsCutOff()
+
+    @Test
+    @Config(qualifiers = "w320dp-h2600dp", fontScale = 2f)
+    fun `at 200 percent text no message is cut off on a small phone`() {
+        market.downSince.value = Instant.fromEpochSeconds(0)
+        compose.showStock(market)
+        compose.assertAllIsWhole("No connection to the exchange")
+
+        market.downSince.value = null
+        market.setStock(BANKA)
+        compose.assertAllIsWhole("Loading the chart", "No bids", "No offers", "No trades yet")
+    }
 
     /** Each text is whole and beside the others, and all but the stock's name are on one line. */
     private fun assertNothingIsCutOff() {
