@@ -8,6 +8,10 @@
     <string name="app_orders">Orders</string>
     <string name="app_portfolio">Portfolio</string>
 
+    <!-- Beside the list of the market in a wide window, until a stock is open. -->
+    <string name="app_no_stock_title">Choose a stock</string>
+    <string name="app_no_stock_message">Tap one in the list to see its chart, its order book and its latest trades.</string>
+
     <!-- For TalkBack: the arrow above a stock. -->
     <string name="app_back">Back</string>
     <!-- TalkBack says it when the ticket opens. -->

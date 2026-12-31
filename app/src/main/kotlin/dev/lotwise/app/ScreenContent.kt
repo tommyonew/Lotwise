@@ -12,10 +12,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import dev.lotwise.core.model.ClientOrderId
 import dev.lotwise.core.model.Price
 import dev.lotwise.core.model.Side
 import dev.lotwise.core.model.StockCode
+import dev.lotwise.core.ui.EmptyState
 import dev.lotwise.core.ui.R as UiR
 import dev.lotwise.feature.market.MarketScreen
 import dev.lotwise.feature.portfolio.PortfolioScreen
@@ -29,6 +31,7 @@ import kotlin.time.Duration
 @Composable
 internal fun ScreenContent(
     open: OpenScreen,
+    isSideBySide: Boolean,
     contentPadding: PaddingValues,
     onOpen: (Screen) -> Unit,
     onClose: () -> Unit,
@@ -39,7 +42,11 @@ internal fun ScreenContent(
     val onStockClick = { code: StockCode -> onOpen(Screen.Stock(code.value)) }
     when (val screen = open.screen) {
         Screen.First -> when (open.tab) {
-            AppTab.Market -> MarketScreen(onStockClick, contentPadding = contentPadding)
+            AppTab.Market -> MarketScreen(
+                onStockClick = onStockClick,
+                // Side by side, the list is between the rail and the stock.
+                contentPadding = if (isSideBySide) contentPadding.vertical() else contentPadding,
+            )
 
             AppTab.Orders -> OrdersScreen(
                 onAmend = { onOpen(Screen.ChangeOrder(it.value)) },
@@ -54,7 +61,12 @@ internal fun ScreenContent(
             )
         }
 
-        is Screen.Stock -> StockWithBack(screen.code, onOpen, onClose, contentPadding)
+        is Screen.Stock -> StockWithBack(
+            code = screen.code,
+            onOpen = onOpen,
+            onBack = onClose.takeUnless { isSideBySide && open.isMarketStock },
+            contentPadding = contentPadding,
+        )
 
         is Screen.NewOrder -> OrderTicket(
             code = StockCode(screen.code),
@@ -67,21 +79,26 @@ internal fun ScreenContent(
     }
 }
 
+private fun PaddingValues.vertical() =
+    PaddingValues(top = calculateTopPadding(), bottom = calculateBottomPadding())
+
+/** Without [onBack], the list is beside the stock, and there is no button to go back to it. */
 @Composable
 private fun StockWithBack(
     code: String,
     onOpen: (Screen) -> Unit,
-    onBack: () -> Unit,
+    onBack: (() -> Unit)?,
     contentPadding: PaddingValues,
 ) {
     val direction = LocalLayoutDirection.current
     val start = contentPadding.calculateStartPadding(direction)
+    val top = contentPadding.calculateTopPadding()
+    // The stock stays at the same place in the code, or a resize would start it again.
     Column {
-        IconButton(
-            onClick = onBack,
-            modifier = Modifier.padding(start = start, top = contentPadding.calculateTopPadding()),
-        ) {
-            Icon(painterResource(UiR.drawable.ic_arrow_back), stringResource(R.string.app_back))
+        if (onBack != null) {
+            IconButton(onBack, Modifier.padding(start = start, top = top)) {
+                Icon(painterResource(UiR.drawable.ic_arrow_back), stringResource(R.string.app_back))
+            }
         }
         StockScreen(
             code = StockCode(code),
@@ -91,9 +108,18 @@ private fun StockWithBack(
             onSell = { onOpen(Screen.NewOrder(code, Side.Sell, price = null)) },
             contentPadding = PaddingValues(
                 start = start,
+                top = if (onBack == null) top else 0.dp,
                 end = contentPadding.calculateEndPadding(direction),
                 bottom = contentPadding.calculateBottomPadding(),
             ),
         )
     }
 }
+
+/** What is beside the list until the user chooses a stock. */
+@Composable
+internal fun NoStock(contentPadding: PaddingValues) = EmptyState(
+    title = stringResource(R.string.app_no_stock_title),
+    message = stringResource(R.string.app_no_stock_message),
+    modifier = Modifier.padding(contentPadding),
+)

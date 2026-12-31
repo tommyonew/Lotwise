@@ -40,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.NavEntry
@@ -53,11 +54,17 @@ import kotlin.time.Duration
 /** From this width of the window on, the tabs are in a rail and a ticket is a dialog (SPEC.md §7). */
 private val WideWindow = 600.dp
 
-/** Changes only when the window crosses the limit, and not with every step of a resize. */
+/** From this width of the window on, Market shows the list and the stock side by side. */
+private val SideBySideWindow = 840.dp
+
 @Composable
-internal fun rememberIsWide(): State<Boolean> {
+internal fun rememberIsWide() = rememberIsFrom(WideWindow)
+
+/** Changes only when the window crosses the [width], and not with every step of a resize. */
+@Composable
+private fun rememberIsFrom(width: Dp): State<Boolean> {
     val window = LocalWindowInfo.current
-    return remember(window) { derivedStateOf { window.containerDpSize.width >= WideWindow } }
+    return remember(window) { derivedStateOf { window.containerDpSize.width >= width } }
 }
 
 /** The whole app: the tabs and the screens that are open in them. */
@@ -65,19 +72,22 @@ internal fun rememberIsWide(): State<Boolean> {
 fun LotwiseApp(onDropLink: (Duration) -> Unit, onLoseNextReply: () -> Unit) {
     var stacks by rememberSerializable { mutableStateOf(BackStacks()) }
     val isWide by rememberIsWide()
+    val isSideBySide by rememberIsFrom(SideBySideWindow)
     AppFrame(stacks.tab, isWide, onTabClick = { stacks = stacks.choose(it) }) { contentPadding ->
         // The entries stay as they are until another screen opens, so they ask for what is newest.
         val screenContent by rememberUpdatedState<@Composable (OpenScreen) -> Unit> { open ->
             ScreenContent(
                 open = open,
+                isSideBySide = isSideBySide,
                 contentPadding = contentPadding,
-                onOpen = { stacks = stacks.open(it, from = open.id) },
+                onOpen = { stacks = stacks.open(it, from = open.id, isSideBySide) },
                 onClose = { stacks = stacks.close(open.id) },
                 onPlaced = { stacks = stacks.showPlacedOrder(open.id) },
                 onDropLink = onDropLink,
                 onLoseNextReply = onLoseNextReply,
             )
         }
+        val noStock by rememberUpdatedState<@Composable () -> Unit> { NoStock(contentPadding) }
         // Of all tabs, so that a hidden one keeps its view models and its scroll places.
         val entries = rememberDecoratedNavEntries(
             backStack = stacks.screens,
@@ -86,14 +96,17 @@ fun LotwiseApp(onDropLink: (Duration) -> Unit, onLoseNextReply: () -> Unit) {
                 rememberViewModelStoreNavEntryDecorator(),
             ),
         ) { open ->
-            NavEntry(open, contentKey = open.id, metadata = open.metadata()) { screenContent(it) }
+            val metadata = open.ticketMetadata() + open.sideMetadata { noStock() }
+            NavEntry(open, contentKey = open.id, metadata = metadata) { screenContent(it) }
         }
+        val ticketStrategy = remember { TicketSceneStrategy { id -> stacks = stacks.close(id) } }
         val fade = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
         NavDisplay(
             entries = stacks.path.map { open -> entries.first { it.contentKey == open.id } },
-            sceneStrategies = remember {
-                listOf(TicketSceneStrategy { id -> stacks = stacks.close(id) })
-            },
+            sceneStrategies = listOfNotNull(
+                ticketStrategy,
+                SideBySideSceneStrategy.takeIf { isSideBySide },
+            ),
             transitionSpec = { fadeIn(fade) togetherWith fadeOut(fade) },
             popTransitionSpec = { fadeIn(fade) togetherWith fadeOut(fade) },
             onBack = { stacks = stacks.back() },
@@ -104,7 +117,7 @@ fun LotwiseApp(onDropLink: (Duration) -> Unit, onLoseNextReply: () -> Unit) {
     }
 }
 
-private fun OpenScreen.metadata() = metadata {
+private fun OpenScreen.ticketMetadata() = metadata {
     when (screen) {
         is Screen.NewOrder -> put(TicketTitle, R.string.app_new_order)
         is Screen.ChangeOrder -> put(TicketTitle, R.string.app_change_order)

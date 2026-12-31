@@ -30,7 +30,13 @@ sealed interface Screen {
 
 /** A [screen] in the back stack of a [tab]. Every opening has another [id], also of the same screen. */
 @Serializable
-data class OpenScreen(val id: Int, val tab: AppTab, val screen: Screen)
+data class OpenScreen(val id: Int, val tab: AppTab, val screen: Screen) {
+    // These two are side by side in a wide window. A stock in another tab is always alone.
+
+    val isMarketList get() = tab == AppTab.Market && screen == Screen.First
+
+    val isMarketStock get() = tab == AppTab.Market && screen is Screen.Stock
+}
 
 /**
  * The back stacks of all tabs (SPEC.md §7). Every function returns what is open after it.
@@ -55,13 +61,23 @@ data class BackStacks(
     /** A tap on a tab: shows it as it was left, or the first screen of the one that is open. */
     fun choose(tab: AppTab): BackStacks = if (tab == this.tab) toFirst(tab) else show(tab)
 
-    /** Opens a [screen] over the one with the id [from], if that is still on top. */
-    fun open(screen: Screen, from: Int, sideBySide: Boolean = false): BackStacks = if (sideBySide) {
-        TODO()
-    } else if (path.last().id == from) {
-        copy(screens = screens + OpenScreen(nextId, tab, screen), nextId = nextId + 1)
-    } else {
-        this
+    /**
+     * Opens a [screen] over the one with the id [from], if that is still on top. While Market is
+     * [sideBySide], the user can also tap its list when a stock is open. Then another stock takes
+     * the place of that one.
+     */
+    fun open(screen: Screen, from: Int, sideBySide: Boolean = false): BackStacks {
+        val top = path.last()
+        return when {
+            top.id == from ->
+                copy(screens = screens + OpenScreen(nextId, tab, screen), nextId = nextId + 1)
+
+            sideBySide && top.isMarketStock && top.screen != screen &&
+                path[path.lastIndex - 1].id == from ->
+                close(top.id).open(screen, from)
+
+            else -> this
+        }
     }
 
     /** Changes nothing when only the first screen of the first tab is left. */
