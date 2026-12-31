@@ -116,12 +116,49 @@ class PortfolioViewModelTest {
             // A sum without one of the positions would be wrong.
             market.setPrice(DAGAT, 1_335)
             val dagat = rows[2].copy(worth = worth(1_335, 667_500, 0))
-            val oneKnown = unknown.copy(positions = persistentListOf(rows[0], rows[1], dagat))
+            val oneKnown = unknown.copy(
+                positions = persistentListOf(rows[0], rows[1], dagat),
+                isStale = true,
+            )
             assertEquals(oneKnown, awaitItem())
 
             // All prices are there. They stay although the link is still down.
             market.setPrices()
             assertEquals(Rupiah(100_057_483), (awaitItem() as Loaded).totalValue)
+        }
+    }
+
+    @Test
+    fun `a lost connection makes everything old that comes from a price`() = runTest {
+        orders.setTradedAccount()
+        market.setPrices()
+
+        viewModel().uiState.test {
+            assertEquals(Loading, awaitItem())
+            val live = awaitItem() as Loaded
+            assertEquals(false, live.isStale)
+
+            market.downSince.value = Instant.fromEpochSeconds(0)
+            assertEquals(live.copy(isStale = true), awaitItem())
+
+            market.downSince.value = null
+            assertEquals(live, awaitItem())
+        }
+    }
+
+    // The total value is then only cash, and no price can change it.
+    @Test
+    fun `without a position, a lost connection makes nothing old`() = runTest {
+        orders.setOrders(emptyList())
+        market.setPrices()
+
+        viewModel().uiState.test {
+            assertEquals(Loading, awaitItem())
+            assertEquals(false, (awaitItem() as Loaded).isStale)
+
+            market.downSince.value = Instant.fromEpochSeconds(0)
+            runCurrent()
+            expectNoEvents()
         }
     }
 

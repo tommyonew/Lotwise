@@ -21,6 +21,7 @@ internal sealed interface PortfolioUiState {
         val realisedProfit: Rupiah,
         val unrealisedProfit: Rupiah?,
         val positions: ImmutableList<PositionRow>,
+        val isStale: Boolean = false,
     ) : PortfolioUiState
 }
 
