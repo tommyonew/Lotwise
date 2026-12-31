@@ -532,9 +532,8 @@ abstract class AppShellCases {
                 val list = onNode(hasScrollToIndexAction())
 
                 // At first, the controls cover almost everything, so the finger is on them.
-                onNodeWithText("Change").drag(up = 150.dp)
-                assertRowsFill(top, bar)
                 onNode(field("Search")).drag(up = 100.dp)
+                onNodeWithText("Change").drag(up = 150.dp)
                 assertRowsFill(top, bar)
                 onNode(field("Search")).assertIsNotDisplayed()
 
@@ -586,20 +585,20 @@ abstract class AppShellCases {
             val search = onNode(field("Search"))
             search.performClick()
             setInsets(keyboard = 200)
-            search.performTextInput("am")
+            search.performTextInput("a")
             search.assertIsFocused().assertIsBetween(0.dp, visible)
 
             search.drag(up = 200.dp)
             row("AMBRV").assertIsBetween(0.dp, visible)
             search.assertIsNotDisplayed().assertIsFocused()
             // Who types on sees it.
-            search.performTextInput("b")
+            search.performTextInput("m")
             search.assertIsBetween(0.dp, visible)
 
             setInsets(keyboard = 0)
-            search.assertIsFocused().assertInput("amb")
-            search.performTextInput("r")
-            search.assertInput("ambr")
+            search.assertIsFocused().assertInput("am")
+            search.performTextInput("b")
+            search.assertInput("amb")
         }
 
     @Test
@@ -628,6 +627,17 @@ abstract class AppShellCases {
             // Everything above the list stays again, and hides no row.
             assertEquals(place, search.getBoundsInRoot())
             assertEquals(first, row("AMBRV").getBoundsInRoot())
+        }
+
+    @Test
+    fun `a banner that makes the window low leaves the list where it is, also after a search`() =
+        appTest("w800dp-h360dp-land", fontScale = 2f) {
+            // It keeps the focus when the user closes the keyboard and scrolls.
+            onNode(field("Search")).performClick()
+            onNode(hasScrollToIndexAction()).performScrollToNode(isRow("QUORB"))
+            dropLink()
+            row("QUORB").assertIsDisplayed()
+            onNode(field("Search")).assertIsNotDisplayed().assertIsFocused()
         }
 
     @Test

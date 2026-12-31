@@ -3,13 +3,18 @@ package dev.lotwise.feature.market
 import android.view.accessibility.AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
 import android.view.accessibility.AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.material3.Surface
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.InputModeManager
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -20,7 +25,9 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.swipeWithVelocity
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.SavedStateHandle
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import dev.lotwise.core.ui.LotwiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
@@ -46,8 +53,18 @@ class MarketLowWindowTest {
 
     private val market = marketFromAToZ()
 
+    private lateinit var inputMode: InputModeManager
+
     @Before
-    fun show() = compose.showMarket(market, PaddingValues(bottom = 80.dp))
+    fun show() {
+        val viewModel = MarketViewModel(SavedStateHandle(), market)
+        compose.setContent {
+            inputMode = LocalInputModeManager.current
+            LotwiseTheme {
+                Surface { MarketScreen({}, contentPadding = BAR, viewModel = viewModel) }
+            }
+        }
+    }
 
     @Test
     fun `a new quote composes only its own row, and nothing more than once`() {
@@ -90,12 +107,25 @@ class MarketLowWindowTest {
     }
 
     @Test
+    fun `a row that leaves the watchlist does not bring the controls back over the other one`() {
+        market.setStars("STOKA", "STOKB")
+        compose.onNodeWithText("Watchlist").performClick()
+        dragUp("Change", 160)
+
+        compose.star("STOKA").performClick()
+
+        compose.assertRows("STOKB")
+        val row = compose.onNodeWithText("STOKB").getUnclippedBoundsInRoot()
+        assertTrue("$row is behind the bar", row.bottom <= 227.dp)
+    }
+
+    @Test
     fun `a key that goes back to the sort brings it back`() {
         dragUp("Change", 300)
         compose.onNodeWithText("Value").assertIsNotDisplayed()
 
-        val row = compose.onNodeWithText("STOKB").requestFocus()
-        row.performKeyInput {
+        compose.runOnUiThread { inputMode.requestInputMode(InputMode.Keyboard) }
+        compose.onNodeWithText("STOKB").requestFocus().assertIsFocused().performKeyInput {
             keyDown(Key.ShiftLeft)
             // The star and the row of STOKA are in between.
             repeat(3) { pressKey(Key.Tab) }
@@ -125,4 +155,8 @@ class MarketLowWindowTest {
         compose.onNodeWithText(text).performTouchInput {
             swipeWithVelocity(center, center - Offset(0f, distance.toFloat()), endVelocity = 0f)
         }
+
+    private companion object {
+        val BAR = PaddingValues(bottom = 80.dp)
+    }
 }
