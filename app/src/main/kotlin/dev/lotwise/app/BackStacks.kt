@@ -56,7 +56,9 @@ data class BackStacks(
     fun choose(tab: AppTab): BackStacks = if (tab == this.tab) toFirst(tab) else show(tab)
 
     /** Opens a [screen] over the one with the id [from], if that is still on top. */
-    fun open(screen: Screen, from: Int): BackStacks = if (path.last().id == from) {
+    fun open(screen: Screen, from: Int, sideBySide: Boolean = false): BackStacks = if (sideBySide) {
+        TODO()
+    } else if (path.last().id == from) {
         copy(screens = screens + OpenScreen(nextId, tab, screen), nextId = nextId + 1)
     } else {
         this
