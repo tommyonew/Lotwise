@@ -155,7 +155,7 @@ How to read a slice:
 
 ## M5 Proof
 
-- [ ] **S31 [agent] The whole journey.** After: S30a. Owns: `:app`. Spec: §9.
+- [x] **S31 [agent] The whole journey.** After: S30a. Owns: `:app`. Spec: §9.
   - Test first: one test on the real app: buy, fill, see the position, lose the reply of a sell, see "Checking with the exchange", reconnect, see the sell once.
   - Done when: it passes 20 times in a row with the fixed seed. If it finds a bug in another module, the main session opens a fix slice with its own red commit.
 - [ ] **S32 [agent] Accessibility pass.** After: S31. Owns: `:core:ui`, `:feature`. Spec: §9 accessibility.
