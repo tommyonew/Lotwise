@@ -272,7 +272,13 @@ interface ExchangeClient {
 
 ## 7. Screens
 
-On a phone, a bottom bar holds Market, Orders and Portfolio. From 600 dp width it becomes a side rail. From 840 dp width, Market shows the list and the stock side by side.
+On a phone, a bottom bar holds Market, Orders and Portfolio. From 600 dp width it becomes a side rail. From 840 dp width, Market shows the list and the stock side by side. There:
+
+- A tap on another stock replaces the open one. Back closes it, however many the user has looked at.
+- Without an open stock, its side says to choose one.
+- The stock has no back button of its own, because the list is still there.
+- A ticket lies over both sides.
+- A stock that was opened from Portfolio still fills the space beside the rail.
 
 **Market**: tabs All and Watchlist, search by code or name, sort by code, change or traded value. A row shows code, name, last price, change with ▲ or ▼, and a star. A price that changes gets a short background flash. With "remove animations" on, it does not flash.
 
