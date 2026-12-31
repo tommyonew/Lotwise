@@ -113,6 +113,18 @@ class ConnectionTest {
             signs.forEach { waitUntilDoesNotExist(it, LONG) }
         }
 
+    @Test
+    fun `without a link and without any price, there is no banner`() {
+        app.faults().dropLink(1.hours)
+        appTest(PHONE) {
+            await(hasText("No connection to the exchange"))
+            for (tab in TABS) {
+                tab(tab).performClick()
+                notice().assertDoesNotExist()
+            }
+        }
+    }
+
     private fun AppTest.choose(item: String) {
         onNodeWithText("Connection").performClick()
         onNodeWithText(item).performClick()

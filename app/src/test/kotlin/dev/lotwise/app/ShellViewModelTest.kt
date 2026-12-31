@@ -4,11 +4,14 @@ import app.cash.turbine.test
 import dev.lotwise.core.data.FakeMarketRepository
 import dev.lotwise.core.data.stockQuote
 import dev.lotwise.core.model.StockCode
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
@@ -41,6 +44,32 @@ class ShellViewModelTest {
             }
         }
     }
+
+    @Test
+    fun `without any price, a link that is down changes nothing`() = runTest {
+        market.downSince.value = DROP
+        viewModel.uiState.test {
+            assertEquals(ShellUiState(), awaitItem())
+            runCurrent()
+            expectNoEvents()
+        }
+    }
+
+    @Test
+    fun `an old time is there for a new activity, but not after longer in the background`() =
+        runTest {
+            market.setQuote(AAAAA, stockQuote(1_000))
+            market.downSince.value = DROP
+            viewModel.uiState.test {
+                assertEquals(ShellUiState(), awaitItem())
+                assertEquals(ShellUiState(pricesFrom = DROP), awaitItem())
+            }
+            advanceTimeBy(4.seconds)
+            assertEquals(ShellUiState(pricesFrom = DROP), viewModel.uiState.value)
+            advanceTimeBy(2.seconds)
+            // The app starts with this when it comes back. The link can be up again by then.
+            assertEquals(ShellUiState(), viewModel.uiState.value)
+        }
 
     private companion object {
         val AAAAA = StockCode("AAAAA")
