@@ -28,6 +28,7 @@ internal sealed interface StockUiState {
         val candles: ImmutableList<Candle>,
         val book: OrderBook,
         val trades: ImmutableList<Trade>,
+        val isStale: Boolean = false,
     ) : StockUiState
 }
 

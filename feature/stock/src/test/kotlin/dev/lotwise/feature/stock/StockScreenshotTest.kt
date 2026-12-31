@@ -38,6 +38,13 @@ class StockScreenshotTest {
     @Test
     fun `a falling stock with a full book`() = capture("stock", "KELVU", fallingStock())
 
+    @Test
+    fun `old prices without a connection`() {
+        val market = fallingStock()
+        market.downSince.value = Instant.fromEpochSeconds(0)
+        capture("old-prices", "KELVU", market)
+    }
+
     /** The finger is on a candle in the middle, and the values above the drawing belong to it. */
     @Test
     fun `the chart during a drag`() {
