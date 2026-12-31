@@ -140,7 +140,7 @@ How to read a slice:
 - [x] **S28 [agent] App shell.** After: S21, S24, S26, S27. Owns: `:app`. Spec: §7, §8, D-05.
   - Test first: from the market list to a stock, to the ticket with a tapped price, to the new order in Orders, and back. A second tap on a tab returns to its first screen.
   - Done when: they pass with the real Hilt wiring, with a bottom bar on a phone and a rail from 600 dp. `:app` also collects order updates while it is visible, saves the last prices when it goes to the background, and connects the debug "Connection" menu to `FaultControl`.
-- [ ] **S29 [agent] Two panes and restore.** After: S28. Owns: `:app`. Spec: §7, D-14.
+- [x] **S29 [agent] Two panes and restore.** After: S28. Owns: `:app`. Spec: §7, D-14.
   - Test first: at 840 dp the list and the stock are both visible, shrinking to a phone keeps the stock open, and a recreated activity restores the back stack.
   - Done when: they pass, and tablet screenshots are recorded in light and dark.
 - [ ] **S30 [agent] Lost connection.** After: S29. Owns: `:app`, `:feature`. Spec: §6, §7.

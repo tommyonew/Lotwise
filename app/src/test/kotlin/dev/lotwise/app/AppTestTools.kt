@@ -22,10 +22,13 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
@@ -37,6 +40,8 @@ import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsCompat.Type
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.captureScreenRoboImage
@@ -78,10 +83,26 @@ fun AppTest.row(code: String) = onNode(isRow(code))
 
 fun AppTest.openStock(code: String) = row(code).performClick()
 
+/** The name above an open stock. A row of the list is no heading, but a ticket has the same one. */
+fun AppTest.stock(code: String) =
+    onNode(hasText(code) and isHeading() and !hasAnyAncestor(isDialog()))
+
 /** Goes to the window on top, as Android does it. */
 fun AppTest.back() = runOnUiThread {
     val dialog = ShadowDialog.getLatestDialog()?.takeIf { it.isShowing } as ComponentDialog?
     (dialog?.onBackPressedDispatcher ?: activity!!.onBackPressedDispatcher).onBackPressed()
+}
+
+/** Starts the app again after Android has ended its process, so only the saved state is left. */
+fun AppTest.restart() = runOnUiThread {
+    val old = activity!!
+    old.lifecycle.addObserver(
+        LifecycleEventObserver { _, event ->
+            // Without this, the view models would go on, as they do when the window is turned.
+            if (event == Lifecycle.Event.ON_DESTROY) old.viewModelStore.clear()
+        },
+    )
+    old.recreate()
 }
 
 fun ticketTitled(title: String) = SemanticsMatcher.expectValue(SemanticsProperties.PaneTitle, title)

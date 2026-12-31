@@ -84,6 +84,34 @@ class BackStacksTest {
     }
 
     @Test
+    fun `side by side, another stock from the list takes the place of the open one`() {
+        val cacao = Stock("CACAO")
+        val first = start.open(banka, from = start.top.id, sideBySide = true)
+        val second = first.open(cacao, from = start.top.id, sideBySide = true)
+        second.assertPath(Market to First, Market to cacao)
+        assertNotEquals(first.top.id, second.top.id)
+        assertEquals(start.screens, second.back().screens)
+        // What the closed stock still says comes too late.
+        assertEquals(second, second.open(buy, from = first.top.id, sideBySide = true))
+        second.open(buy, from = second.top.id, sideBySide = true)
+            .assertPath(Market to First, Market to cacao, Market to buy)
+    }
+
+    @Test
+    fun `side by side, a tap in the list only changes the stock when it can be seen`() {
+        fun BackStacks.assertKept(screen: Screen, from: Int) =
+            assertEquals(this, open(screen, from, sideBySide = true))
+        val stock = start.open(banka)
+        stock.assertKept(banka, from = start.top.id)
+        // The ticket is over both sides.
+        stock.open(buy).assertKept(Stock("CACAO"), from = start.top.id)
+        stock.choose(Orders).assertKept(Stock("CACAO"), from = start.top.id)
+        // The other tabs have no two sides.
+        val portfolio = start.choose(Portfolio)
+        portfolio.open(banka).assertKept(Stock("CACAO"), from = portfolio.top.id)
+    }
+
+    @Test
     fun `every opening has an id of its own`() {
         val first = start.open(banka).open(buy)
         val second = first.back().open(buy)

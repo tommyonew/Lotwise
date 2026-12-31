@@ -3,19 +3,25 @@ package dev.lotwise.app
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertWidthIsEqualTo
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasAnySibling
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
@@ -178,6 +184,134 @@ abstract class AppShellCases {
     }
 
     @Test
+    fun `from 840 dp on, the list and the stock are side by side`() = appTest(SMALLEST_WIDE) {
+        tab("Orders").performClick()
+        tab("Market").performClick()
+        onNodeWithText("Choose a stock").assertIsDisplayed()
+        // Or the keyboard would come up without a tap.
+        onNode(field("Search")).assertIsNotFocused()
+        openStock("AMBRV")
+        onNodeWithText("Choose a stock").assertDoesNotExist()
+        stock("AMBRV").assertIsDisplayed()
+        row("AMBRV").assertIsDisplayed()
+        val star = onNodeWithContentDescription("AMBRV in the watchlist").getBoundsInRoot()
+        val buy = onNodeWithText("Buy").getBoundsInRoot()
+        assertTrue("$star is not left of $buy", star.right <= buy.left)
+        onNodeWithContentDescription("Back").assertDoesNotExist()
+    }
+
+    @Test
+    fun `another stock replaces the open one, and back closes it`() = appTest(SMALLEST_WIDE) {
+        listOf("AMBRV", "BRMVK", "CUVQO").forEach { openStock(it) }
+        stock("CUVQO").assertIsDisplayed()
+        stock("BRMVK").assertDoesNotExist()
+        back()
+        onNodeWithText("Choose a stock").assertIsDisplayed()
+        row("CUVQO").assertIsDisplayed()
+    }
+
+    @Test
+    fun `a ticket lies over both sides, and back closes only the ticket`() =
+        appTest(SMALLEST_WIDE) {
+            // The two sides are newer now than what handles back for a ticket.
+            tab("Orders").performClick()
+            tab("Market").performClick()
+            openStock("AMBRV")
+            onNodeWithText("Buy").performClick()
+            val ticket = onNode(ticketTitled("New order")).getBoundsInRoot()
+            assertEquals("$ticket is not in the middle", 840.dp, ticket.left + ticket.right)
+            row("AMBRV").assertIsDisplayed()
+            stock("AMBRV").assertIsDisplayed()
+            // In the moment before the window of the ticket is there, back goes to the activity.
+            runOnUiThread { activity!!.onBackPressedDispatcher.onBackPressed() }
+            onNode(isDialog()).assertDoesNotExist()
+            stock("AMBRV").assertIsDisplayed()
+        }
+
+    @Test
+    fun `a stock from the portfolio fills the space beside the rail`() = appTest(SMALLEST_WIDE) {
+        setPosition()
+        val list = onNode(hasScrollToIndexAction()).getBoundsInRoot()
+        assertTrue("$list has no space beside it", list.right < 840.dp)
+        openStock("BRMVK")
+        tab("Portfolio").performClick()
+        openStock("AMBRV")
+        onNodeWithContentDescription("Back").assertIsDisplayed()
+        // The only one, so there is no list beside it.
+        val stock = onNode(hasScrollToIndexAction()).getBoundsInRoot()
+        assertEquals(list.left to 840.dp, stock.left to stock.right)
+        tab("Market").performClick()
+        stock("BRMVK").assertIsDisplayed()
+        row("BRMVK").assertIsDisplayed()
+    }
+
+    @Test
+    fun `no space is lost between the two sides for a system bar`() = appTest(SMALLEST_WIDE) {
+        openStock("AMBRV")
+        val star = onNodeWithContentDescription("AMBRV in the watchlist")
+        val end = star.getBoundsInRoot().right
+        setInsets(top = 24, bottom = 40, right = 48)
+        assertEquals(end, star.getBoundsInRoot().right)
+        assertTrue(stock("AMBRV").getBoundsInRoot().top >= 24.dp)
+        onNodeWithText("Sell").assertBetween(end, 840.dp - 48.dp)
+        onNodeWithText("Sell").assertEndsAbove(800.dp - 40.dp)
+    }
+
+    @Test
+    fun `both sides stay as they are when the window gets smaller and wide again`() =
+        // So low that both sides have to scroll.
+        appTest("w840dp-h480dp-land") {
+            val window = TestWindow(width = 840.dp)
+            runOnUiThread { activity!!.showAppIn(window) }
+            openStock("AMBRV")
+            onNode(hasScrollToIndexAction() and hasAnyDescendant(isHeading()))
+                .performScrollToNode(hasContentDescription("Bid, ", substring = true))
+            val bid = onNodeWithContentDescription("Bid, 1,070 rupiah, 10 lots")
+            onNode(field("Search")).performTextInput("o")
+            onNode(hasScrollToIndexAction() and hasAnySibling(field("Search")))
+                .performScrollToNode(isRow("QUORB"))
+            val places = row("QUORB").getBoundsInRoot() to bid.getBoundsInRoot()
+            onNodeWithText("Buy").performClick()
+            onNode(field("Lots")).performTextReplacement("25")
+
+            for (width in listOf(839.dp, 360.dp)) {
+                window.width = width
+                row("QUORB").assertDoesNotExist()
+                onNodeWithContentDescription("Back").assertIsDisplayed()
+                bid.assertIsDisplayed()
+                onNodeWithText("Buy 25 lots").assertExists()
+            }
+            window.width = 840.dp
+            assertEquals(places, row("QUORB").getBoundsInRoot() to bid.getBoundsInRoot())
+            onNode(field("Search")).assertInput("o")
+            onNodeWithText("Buy 25 lots").assertExists()
+        }
+
+    @Test
+    fun `a new process has both sides, the other tabs and what was typed`() =
+        appTest(SMALLEST_WIDE) {
+            setPosition()
+            tab("Portfolio").performClick()
+            openStock("AMBRV")
+            tab("Market").performClick()
+            openStock("BRMVK")
+            onNodeWithText("Buy").performClick()
+            onNode(field("Lots")).performTextReplacement("25")
+            restart()
+            row("BRMVK").assertIsDisplayed()
+            stock("BRMVK").assertIsDisplayed()
+            onNodeWithText("Buy 25 lots").assertExists()
+
+            back()
+            onNode(isDialog()).assertDoesNotExist()
+            back()
+            onNodeWithText("Choose a stock").assertIsDisplayed()
+            back()
+            tab("Portfolio").assertIsSelected()
+            stock("AMBRV").assertIsDisplayed()
+        }
+
+    @Test
     fun `the tabs say what they are, and a hidden one stays as it is`() = appTest(PHONE) {
         TABS.forEach { tab(it).assertIsDisplayed() }
         tab("Market").assertIsSelected()
@@ -209,10 +343,7 @@ abstract class AppShellCases {
 
     @Test
     fun `a stock from the portfolio opens in the portfolio`() = appTest(PHONE) {
-        fakeOrders.setOrders(
-            listOf(order(OrderState.Filled, filled = 10)),
-            fills = listOf(Fill(ClientOrderId("1"), Price(1_070), Lots(10))),
-        )
+        setPosition()
         tab("Portfolio").performClick()
         openStock("AMBRV")
         onNodeWithContentDescription("Back").assertIsDisplayed()
@@ -345,9 +476,10 @@ abstract class AppShellCases {
         for ((suffix, window) in PICTURES) {
             appTest(window, fontScale = if (suffix == "large-text") 2f else 1f) {
                 capture("shell-$suffix")
-                openStock("AMBRV")
+                // Not by touch: the wave of a tap in the list or in the button would be in the
+                // picture, because both stay on the screen.
+                row("AMBRV").performSemanticsAction(SemanticsActions.OnClick)
                 capture("shell-stock-$suffix")
-                // Not by touch: beside a dialog, the wave in the button would be in the picture.
                 onNodeWithText("Buy").performSemanticsAction(SemanticsActions.OnClick)
                 capture("shell-ticket-$suffix")
             }
@@ -376,6 +508,12 @@ abstract class AppShellCases {
         filledValue = Rupiah(filled * 107_000L),
         state = state,
     ).let { PlacedOrder(it, createdAt = TRADING_TIME, rejectReason = null) }
+
+    /** 10 lots of AMBRV in the portfolio. */
+    private fun setPosition() = fakeOrders.setOrders(
+        listOf(order(OrderState.Filled, filled = 10)),
+        fills = listOf(Fill(ClientOrderId("1"), Price(1_070), Lots(10))),
+    )
 
     /** One step above or below the previous close. Only the first stock has a book and a chart. */
     private fun FakeMarketRepository.setPrices() {
@@ -420,14 +558,18 @@ abstract class AppShellCases {
     private companion object {
         val AMBRV = StockCode("AMBRV")
 
+        /** The first width with the list and the stock side by side. */
+        const val SMALLEST_WIDE = "w840dp-h800dp-land"
+
         /** 10:32:00 in Jakarta. */
         val TRADING_TIME = Instant.parse("2026-12-28T03:32:00Z")
 
-        /** The four that SPEC.md §9 asks for, as in captureScreen of :core:ui. */
+        /** The four that SPEC.md §9 asks for, as in captureScreen of :core:ui, and a dark tablet. */
         val PICTURES = mapOf(
             "phone-light" to "w360dp-h800dp-port-notnight-xhdpi",
             "phone-dark" to "w360dp-h800dp-port-night-xhdpi",
             "tablet" to "w1280dp-h800dp-land-notnight-hdpi",
+            "tablet-dark" to "w1280dp-h800dp-land-night-hdpi",
             "large-text" to "w360dp-h800dp-port-notnight-xhdpi",
         )
     }
