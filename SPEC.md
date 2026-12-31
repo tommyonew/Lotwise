@@ -276,11 +276,12 @@ On a phone, a bottom bar holds Market, Orders and Portfolio. From 600 dp width i
 
 - A tap on another stock replaces the open one. Back closes it, however many the user has looked at.
 - Without an open stock, its side says to choose one.
+- The list marks the row of the open stock, not by a colour alone, and TalkBack says that it is selected.
 - The stock has no back button of its own, because the list is still there.
 - A ticket lies over both sides.
 - A stock that was opened from Portfolio still fills the space beside the rail.
 
-**Market**: tabs All and Watchlist, search by code or name, sort by code, change or traded value. A row shows code, name, last price, change with ▲ or ▼, and a star. A price that changes gets a short background flash. With "remove animations" on, it does not flash.
+**Market**: tabs All and Watchlist, search by code or name, sort by code, change or traded value. A row shows code, name, last price, change with ▲ or ▼, and a star. A price that changes gets a short background flash. With "remove animations" on, it does not flash. A tap on a row ends the typing in the search, so the keyboard closes.
 
 **Stock**: price header with open, high, low, previous close and both daily limits. A candle chart where dragging shows one candle's values. The order book with a bar for the size of each level. The last 100 trades, newest first. Buy and Sell buttons. Tapping a price in the book opens the ticket with that price.
 

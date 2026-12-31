@@ -143,7 +143,10 @@ How to read a slice:
 - [x] **S29 [agent] Two panes and restore.** After: S28. Owns: `:app`. Spec: §7, D-14.
   - Test first: at 840 dp the list and the stock are both visible, shrinking to a phone keeps the stock open, and a recreated activity restores the back stack.
   - Done when: they pass, and tablet screenshots are recorded in light and dark.
-- [ ] **S30 [agent] Lost connection.** After: S29. Owns: `:app`, `:feature`. Spec: §6, §7.
+- [ ] **S29a [agent] The open stock in the list.** After: S29. Owns: `:feature:market`, `:app`. Spec: §7, D-13, §9 accessibility. Added on 2026-12-31, after a look at the pictures of S29.
+  - Test first: side by side, only the row of the open stock is selected, also after another stock, after back and after a change of the tab. Another stock recomposes only the two rows. A tap on a stock takes the focus from the search and hides the keyboard.
+  - Done when: they pass, no row is selected on a phone, and the texts on the marked row reach 4.5 : 1 in light and dark.
+- [ ] **S30 [agent] Lost connection.** After: S29a. Owns: `:app`, `:feature`. Spec: §6, §7.
   - Test first: when the link drops, a banner shows the time of the last prices, every price is marked stale, and the ticket button is disabled with a reason. All of it clears after the reconnect.
   - Done when: they pass on Market, Stock, Ticket and Portfolio.
 
