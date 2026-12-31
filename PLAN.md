@@ -149,7 +149,7 @@ How to read a slice:
 - [x] **S30 [agent] The banner of a lost connection.** After: S29a. Owns: `:app`. Spec: §6, §7 Lost connection. Split from S30a on 2026-12-31, because both together are too large for one slice.
   - Test first: when the link drops, a banner shows the time of the last prices, on every tab, once when two sides are open, and it goes away after the reconnect. Without any price yet there is no banner. The ticket button is disabled with a reason, and enabled after the reconnect.
   - Done when: they pass with the real Hilt wiring and `FaultControl`, a new price does not compose the shell again, nothing lies behind the system bars, and pictures with the banner exist for a phone and a tablet in light and dark, and with large text.
-- [ ] **S30a [agent] Old prices look old.** After: S30. Owns: `:feature:market`, `:feature:stock`, `:feature:portfolio`. Spec: §7 Lost connection, D-13, §9.
+- [ ] **S30a [agent] Old prices look old.** After: S30. Owns: `:feature:market`, `:feature:stock`, `:feature:portfolio`, and `:core:ui` for the colour and the words that all three share. Spec: §7 Lost connection, D-13, §9.
   - Test first: while the link is down, every price on Market, Stock and Portfolio is grey and TalkBack says that it is not live. All of it clears after the reconnect.
   - Done when: they pass, the grey texts reach 4.5 : 1 in light and dark, also on the marked row and on the bars of the order book, and a drop recomposes each row once.
 
