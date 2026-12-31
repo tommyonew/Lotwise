@@ -34,6 +34,7 @@ import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.v2.runAndroidComposeUiTest
+import androidx.compose.ui.test.waitUntilExactlyOneExists
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
@@ -59,9 +60,17 @@ import org.robolectric.shadows.ShadowDialog
 
 const val PHONE = "w360dp-h800dp"
 
+/** The first width with the list and the stock side by side. */
+const val SMALLEST_WIDE = "w840dp-h800dp-land"
+
+/** In milliseconds. The first quote needs up to 5 seconds, and more when others build. */
+const val LONG = 60_000L
+
 val TABS = listOf("Market", "Orders", "Portfolio")
 
 val IS_TAB = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)
+
+val IS_NOTICE = hasText("No connection. Prices are from ", substring = true)
 
 @OptIn(ExperimentalTestApi::class)
 typealias AppTest = AndroidComposeUiTest<MainActivity>
@@ -88,6 +97,15 @@ fun AppTest.openStock(code: String) = row(code).performClick()
 /** The name above an open stock. A row of the list is no heading, but a ticket has the same one. */
 fun AppTest.stock(code: String) =
     onNode(hasText(code) and isHeading() and !hasAnyAncestor(isDialog()))
+
+/** The text of the banner that says how old the prices are. It fails when there are two. */
+fun AppTest.notice() = onNode(IS_NOTICE, useUnmergedTree = true)
+
+/** What comes from the exchange or from the database takes a moment. */
+fun AppTest.await(matcher: SemanticsMatcher): SemanticsNodeInteraction {
+    waitUntilExactlyOneExists(matcher, LONG)
+    return onNode(matcher)
+}
 
 /** In the list of the market, the rows of these stocks are selected, and no other one is. */
 fun AppTest.assertMarked(vararg codes: String) {

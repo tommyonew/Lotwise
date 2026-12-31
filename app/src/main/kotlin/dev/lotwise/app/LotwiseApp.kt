@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
@@ -25,6 +26,7 @@ import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
@@ -42,6 +44,8 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.metadata
@@ -49,7 +53,11 @@ import androidx.navigation3.runtime.rememberDecoratedNavEntries
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import dev.lotwise.core.ui.LotwiseTheme
+import dev.lotwise.core.ui.StaleNotice
+import dev.lotwise.core.ui.formatTime
+import java.time.ZoneId
 import kotlin.time.Duration
+import kotlin.time.Instant
 
 /** From this width of the window on, the tabs are in a rail and a ticket is a dialog (SPEC.md §7). */
 private val WideWindow = 600.dp
@@ -69,11 +77,21 @@ private fun rememberIsFrom(width: Dp): State<Boolean> {
 
 /** The whole app: the tabs and the screens that are open in them. */
 @Composable
-fun LotwiseApp(onDropLink: (Duration) -> Unit, onLoseNextReply: () -> Unit) {
+fun LotwiseApp(
+    onDropLink: (Duration) -> Unit,
+    onLoseNextReply: () -> Unit,
+    viewModel: ShellViewModel = hiltViewModel(),
+) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
     var stacks by rememberSerializable { mutableStateOf(BackStacks()) }
     val isWide by rememberIsWide()
     val isSideBySide by rememberIsFrom(SideBySideWindow)
-    AppFrame(stacks.tab, isWide, onTabClick = { stacks = stacks.choose(it) }) { contentPadding ->
+    AppFrame(
+        tab = stacks.tab,
+        isWide = isWide,
+        pricesFrom = state.pricesFrom,
+        onTabClick = { stacks = stacks.choose(it) },
+    ) { contentPadding ->
         // The entries stay as they are until another screen opens, so they ask for what is newest.
         val screenContent by rememberUpdatedState<@Composable (OpenScreen) -> Unit> { open ->
             ScreenContent(
@@ -126,27 +144,50 @@ private fun OpenScreen.ticketMetadata() = metadata {
     }
 }
 
-/** The [content] gets the space that the system bars, the bar of the app and the keyboard cover. */
+/**
+ * The [content] gets the space that the system bars, the bar of the app and the keyboard cover. With
+ * [pricesFrom], the banner of a lost connection is above it.
+ */
 @Composable
 private fun AppFrame(
     tab: AppTab,
     isWide: Boolean,
+    pricesFrom: Instant?,
     onTabClick: (AppTab) -> Unit,
     content: @Composable (PaddingValues) -> Unit,
 ) = Scaffold(
     bottomBar = { if (!isWide) TabBar(tab, onTabClick) },
     contentWindowInsets = WindowInsets(),
 ) { bar ->
-    // The content stays at the same place in the code, or a resize would close all screens.
+    // The content stays at the same place in the code, or a resize or a banner would close all
+    // screens.
     Row {
         if (isWide) TabRail(tab, onTabClick)
         // The keyboard comes over the bar, so only the higher one of the two counts.
         val covered = WindowInsets.safeDrawing
             .union(WindowInsets(bottom = bar.calculateBottomPadding()))
-        val besideRail = WindowInsetsSides.Vertical + WindowInsetsSides.End
-        content((if (isWide) covered.only(besideRail) else covered).asPaddingValues())
+        val sides = if (isWide) WindowInsetsSides.End else WindowInsetsSides.Horizontal
+        Column {
+            if (pricesFrom != null) {
+                ConnectionBanner(pricesFrom, covered.only(sides + WindowInsetsSides.Top))
+            }
+            // The banner is already below the upper system bar.
+            val vertical =
+                if (pricesFrom == null) WindowInsetsSides.Vertical else WindowInsetsSides.Bottom
+            content(covered.only(sides + vertical).asPaddingValues())
+        }
     }
 }
+
+/** Its colour also lies behind the system bars and the camera, and its text does not. */
+@Composable
+private fun ConnectionBanner(pricesFrom: Instant, covered: WindowInsets) =
+    Surface(color = MaterialTheme.colorScheme.tertiaryContainer) {
+        StaleNotice(
+            since = pricesFrom.formatTime(ZoneId.systemDefault()),
+            modifier = Modifier.windowInsetsPadding(covered),
+        )
+    }
 
 @Composable
 private fun TabBar(open: AppTab, onTabClick: (AppTab) -> Unit) = NavigationBar {

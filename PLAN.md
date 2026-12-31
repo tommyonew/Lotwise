@@ -146,7 +146,7 @@ How to read a slice:
 - [x] **S29a [agent] The open stock in the list.** After: S29. Owns: `:feature:market`, `:app`. Spec: §7, D-13, §9 accessibility. Added on 2026-12-31, after a look at the pictures of S29.
   - Test first: side by side, only the row of the open stock is selected, also after another stock, after back and after a change of the tab. Another stock recomposes only the two rows. A tap on a stock takes the focus from the search and hides the keyboard.
   - Done when: they pass, no row is selected on a phone, and the texts on the marked row reach 4.5 : 1 in light and dark.
-- [ ] **S30 [agent] The banner of a lost connection.** After: S29a. Owns: `:app`. Spec: §6, §7 Lost connection. Split from S30a on 2026-12-31, because both together are too large for one slice.
+- [x] **S30 [agent] The banner of a lost connection.** After: S29a. Owns: `:app`. Spec: §6, §7 Lost connection. Split from S30a on 2026-12-31, because both together are too large for one slice.
   - Test first: when the link drops, a banner shows the time of the last prices, on every tab, once when two sides are open, and it goes away after the reconnect. Without any price yet there is no banner. The ticket button is disabled with a reason, and enabled after the reconnect.
   - Done when: they pass with the real Hilt wiring and `FaultControl`, a new price does not compose the shell again, nothing lies behind the system bars, and pictures with the banner exist for a phone and a tablet in light and dark, and with large text.
 - [ ] **S30a [agent] Old prices look old.** After: S30. Owns: `:feature:market`, `:feature:stock`, `:feature:portfolio`. Spec: §7 Lost connection, D-13, §9.

@@ -4,7 +4,6 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
-import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasContentDescription
@@ -16,7 +15,6 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextReplacement
-import androidx.compose.ui.test.waitUntilExactlyOneExists
 import androidx.compose.ui.test.waitUntilNodeCount
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dagger.hilt.android.testing.HiltAndroidRule
@@ -67,12 +65,6 @@ class JourneyTest {
         onNodeWithContentDescription("Back").assertDoesNotExist()
     }
 
-    /** What comes from the exchange or from the database takes a moment. */
-    private fun AppTest.await(matcher: SemanticsMatcher): SemanticsNodeInteraction {
-        waitUntilExactlyOneExists(matcher, LONG)
-        return onNode(matcher)
-    }
-
     /** Reads the price and taps it at once, before the book can move. */
     private fun AppTest.tapLowestBid(bids: SemanticsMatcher): String {
         waitForIdle()
@@ -87,8 +79,5 @@ class JourneyTest {
     private companion object {
         /** It has few trades, and a price under 1,000 rupiah. */
         const val QUIET_STOCK = "MZNKO"
-
-        /** In milliseconds. The first quote needs up to 5 seconds, and more when others build. */
-        const val LONG = 60_000L
     }
 }

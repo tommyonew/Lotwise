@@ -2,6 +2,7 @@ package dev.lotwise.app
 
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertIsNotSelected
@@ -13,6 +14,7 @@ import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasAnySibling
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -391,6 +393,18 @@ abstract class AppShellCases {
     }
 
     @Test
+    fun `a new price does not compose the shell again below the banner either`() = appTest(PHONE) {
+        dropLink()
+        notice().assertIsDisplayed()
+        val runs = runsOf("dev.lotwise.app.") {
+            fakeMarket.setQuote(AMBRV, stockQuote(1_080, reference = 1_070))
+            waitForIdle()
+        }
+        onNodeWithContentDescription("1,080 rupiah", substring = true).assertIsDisplayed()
+        assertEquals(emptyList<String>(), runs)
+    }
+
+    @Test
     fun `a stock from the portfolio opens in the portfolio`() = appTest(PHONE) {
         setPosition()
         tab("Portfolio").performClick()
@@ -485,16 +499,120 @@ abstract class AppShellCases {
     @Test
     fun `a low window with large text can still be used`() =
         appTest("w640dp-h360dp-land", fontScale = 2f) {
-            tab("Portfolio").performScrollTo().performClick()
-            onNodeWithText("Total value").assertIsDisplayed()
-            tab("Orders").performScrollTo().performClick()
-            onNodeWithText("No open orders").performScrollTo().assertIsDisplayed()
-            tab("Market").performScrollTo().performClick()
-            onNode(hasScrollToIndexAction()).performScrollToNode(isRow("AMBRV"))
-            openStock("AMBRV")
-            onNodeWithText("Buy").performClick()
-            onNodeWithText("Buy 1 lot").performScrollTo().assertIsDisplayed()
+            useEveryScreen()
         }
+
+    @Test
+    fun `with the banner, a low window with large text can still be used`() =
+        appTest("w640dp-h360dp-land", fontScale = 2f) {
+            dropLink()
+            notice().assertIsDisplayed()
+            useEveryScreen()
+        }
+
+    @Test
+    fun `every tab has a banner with the time of the last prices until they are live again`() =
+        inJakarta {
+            appTest(PHONE) {
+                notice().assertDoesNotExist()
+                dropLink()
+                TABS.forEach {
+                    tab(it).performClick()
+                    onNodeWithText("No connection. Prices are from 14:03:09.").assertIsDisplayed()
+                }
+                fakeMarket.downSince.value = null
+                TABS.forEach {
+                    tab(it).performClick()
+                    notice().assertDoesNotExist()
+                }
+            }
+        }
+
+    @Test
+    fun `the banner is above the content, and from 600 dp on beside the rail`() {
+        for (width in listOf(599, 600)) {
+            appTest("w${width}dp-h800dp") {
+                openStock("AMBRV")
+                dropLink()
+                val rail = if (width == 600) tab("Market").getBoundsInRoot().right else 0.dp
+                notice().assertBetween(rail, width.dp)
+                notice().assertEndsAbove(onNodeWithContentDescription("Back").getBoundsInRoot().top)
+            }
+        }
+    }
+
+    @Test
+    fun `there is one banner above both sides`() = appTest(SMALLEST_WIDE) {
+        openStock("AMBRV")
+        dropLink()
+        notice().assertBetween(tab("Market").getBoundsInRoot().right, 840.dp)
+        notice().assertEndsAbove(onNode(field("Search")).getBoundsInRoot().top)
+        notice().assertEndsAbove(stock("AMBRV").getBoundsInRoot().top)
+    }
+
+    @Test
+    fun `both sides and a ticket stay as they are when the banner comes and goes`() =
+        // So low that both sides have to scroll.
+        appTest("w840dp-h480dp-land") {
+            openStock("AMBRV")
+            onNode(hasScrollToIndexAction() and hasAnyDescendant(isHeading()))
+                .performScrollToNode(hasContentDescription("Bid, ", substring = true))
+            val bid = onNodeWithContentDescription("Bid, 1,070 rupiah, 10 lots")
+            onNode(field("Search")).performTextInput("o")
+            onNode(hasScrollToIndexAction() and hasAnySibling(field("Search")))
+                .performScrollToNode(isRow("QUORB"))
+            val places = row("QUORB").getBoundsInRoot() to bid.getBoundsInRoot()
+            onNodeWithText("Buy").performClick()
+            onNode(field("Lots")).performTextReplacement("25")
+
+            dropLink()
+            notice().assertIsDisplayed()
+            row("QUORB").assertIsDisplayed()
+            bid.assertIsDisplayed()
+            onNode(field("Lots")).assertInput("25")
+
+            fakeMarket.downSince.value = null
+            notice().assertDoesNotExist()
+            assertEquals(places, row("QUORB").getBoundsInRoot() to bid.getBoundsInRoot())
+            onNode(field("Search")).assertInput("o")
+            onNode(field("Lots")).assertInput("25")
+        }
+
+    @Test
+    fun `the status bar is above the banner, and no space for it is left free below that`() =
+        appTest(PHONE) {
+            setPosition()
+            dropLink()
+            val firstOfTab = mapOf(
+                "Market" to field("Search"),
+                "Orders" to (hasText("Open") and IS_TAB),
+                "Portfolio" to hasText("Total value"),
+            )
+            for ((tab, first) in firstOfTab) {
+                tab(tab).performClick()
+                assertUpperSpaceIsFreeOnce(first)
+            }
+            openStock("AMBRV")
+            assertUpperSpaceIsFreeOnce(hasContentDescription("Back"))
+        }
+
+    @Test
+    fun `the banner is not behind the camera or the system bar at the sides of a low window`() {
+        // With the rail, and with the bar.
+        for (width in listOf(800, 592)) {
+            appTest("w${width}dp-h360dp-land") {
+                openStock("AMBRV")
+                dropLink()
+                setInsets(top = 24, cutout = 40, right = 48)
+                val end = width.dp - 48.dp
+                assertTrue(notice().getBoundsInRoot().top >= 24.dp)
+                notice().assertBetween(40.dp, end)
+                onNodeWithContentDescription("Back").assertBetween(40.dp, end)
+                onNodeWithText("Buy").assertBetween(40.dp, end)
+                onNodeWithText("Sell").assertBetween(40.dp, end)
+            }
+        }
+    }
 
     @Test
     fun `the work of the app runs while it is visible, and then the prices are saved`() = runTest {
@@ -533,6 +651,46 @@ abstract class AppShellCases {
                 capture("shell-ticket-$suffix")
             }
         }
+    }
+
+    @Test
+    fun `pictures of the banner`() = inJakarta {
+        for ((suffix, window) in PICTURES) {
+            appTest(window, fontScale = if (suffix == "large-text") 2f else 1f) {
+                if (suffix.startsWith("tablet")) {
+                    row("AMBRV").performSemanticsAction(SemanticsActions.OnClick)
+                }
+                dropLink()
+                notice().assertIsDisplayed()
+                capture("shell-no-connection-$suffix")
+            }
+        }
+    }
+
+    private fun dropLink() {
+        fakeMarket.downSince.value = DROP
+    }
+
+    private fun AppTest.useEveryScreen() {
+        tab("Portfolio").performScrollTo().performClick()
+        onNodeWithText("Total value").assertIsDisplayed()
+        tab("Orders").performScrollTo().performClick()
+        onNodeWithText("No open orders").performScrollTo().assertIsDisplayed()
+        tab("Market").performScrollTo().performClick()
+        onNode(hasScrollToIndexAction()).performScrollToNode(isRow("AMBRV"))
+        openStock("AMBRV")
+        onNodeWithText("Buy").performClick()
+        onNodeWithText("Buy 1 lot").performScrollTo().assertIsDisplayed()
+    }
+
+    /** Below the banner, the [first] element of a screen is as near with a status bar as without. */
+    private fun AppTest.assertUpperSpaceIsFreeOnce(first: SemanticsMatcher) {
+        fun gap() = onNode(first).getBoundsInRoot().top - notice().getBoundsInRoot().bottom
+        setInsets()
+        val gap = gap()
+        setInsets(top = 24)
+        assertTrue(notice().getBoundsInRoot().top >= 24.dp)
+        assertEquals(gap, gap())
     }
 
     /** The chart shows the time of the phone, which is that of this computer. */
@@ -607,11 +765,11 @@ abstract class AppShellCases {
     private companion object {
         val AMBRV = StockCode("AMBRV")
 
-        /** The first width with the list and the stock side by side. */
-        const val SMALLEST_WIDE = "w840dp-h800dp-land"
-
         /** 10:32:00 in Jakarta. */
         val TRADING_TIME = Instant.parse("2026-12-28T03:32:00Z")
+
+        /** 14:03:09 in Jakarta. */
+        val DROP = Instant.parse("2026-12-28T07:03:09Z")
 
         /** The four that SPEC.md §9 asks for, as in captureScreen of :core:ui, and a dark tablet. */
         val PICTURES = mapOf(
