@@ -129,13 +129,18 @@ private fun LoadedStock(
             ),
         ) {
             item(key = "header") {
-                StockHeaderSection(state.header, Modifier.centeredContent())
+                StockHeaderSection(state.header, state.isStale, Modifier.centeredContent())
             }
             item(key = "chart") {
                 CandleChart(state.candles, zone, Modifier.centeredContent())
             }
             item(key = "book") {
-                OrderBookSection(state.book, onPriceClick, Modifier.centeredContent())
+                OrderBookSection(
+                    book = state.book,
+                    isStale = state.isStale,
+                    onPriceClick = onPriceClick,
+                    modifier = Modifier.centeredContent(),
+                )
             }
             item(key = "trades") {
                 TradesTitle(
