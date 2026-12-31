@@ -158,13 +158,16 @@ How to read a slice:
 - [x] **S31 [agent] The whole journey.** After: S30a. Owns: `:app`. Spec: §9.
   - Test first: one test on the real app: buy, fill, see the position, lose the reply of a sell, see "Checking with the exchange", reconnect, see the sell once.
   - Done when: it passes 20 times in a row with the fixed seed. If it finds a bug in another module, the main session opens a fix slice with its own red commit.
-- [ ] **S32 [agent] Accessibility pass.** After: S31. Owns: `:core:ui`, `:feature`. Spec: §9 accessibility.
-  - Test first: every clickable element on every screen has a label and is at least 48 dp, and the theme's text colours reach 4.5 : 1 in light and dark.
-  - Done when: they pass, and 200% text screenshots of all four screens show nothing cut off.
+- [ ] **S32 [agent] Accessibility pass.** After: S31. Owns: `:core:ui`, `:feature`, `:app`. Spec: §9 accessibility.
+  - Test first: every clickable element on every screen has a label and is at least 48 dp, and the theme's text colours reach 4.5 : 1 in light and dark. "Every screen" includes the bar, the rail, the banner, the sheet and the dialog of `:app`. The areas for a touch do not overlap.
+  - Done when: they pass, and 200% text screenshots of all four screens show nothing cut off, also on a phone of 320 dp.
+- [ ] **S32a [agent] Market in a low window.** After: S32. Owns: `:feature:market`, `:app`. Spec: §7 Market, §9 accessibility. Split from S32 on 2027-01-01. At 200% text in a window of 592 x 360 dp, the tabs, the search and the sort leave 71 dp to the list, and 18 dp with the banner.
+  - Test first: there, the user can scroll the list over the whole space between the banner and the bar, and reaches the last row. Where two rows fit below them, the tabs, the search and the sort stay. A keyboard that opens or closes does not end the typing.
+  - Done when: they pass with the real shell, a new price still composes only its own row, and a picture shows the low window with the banner.
 - [ ] **S33 [device] Speed measurements.** After: S31. Owns: `:benchmark`, `:app`, `settings.gradle.kts`, `build.gradle.kts`. Spec: §9 performance.
   - Test first: benchmarks for cold start with and without the baseline profile, and for scrolling the market list while prices update.
   - Done when: they run on an emulator or a connected phone, and the baseline profile is generated and committed. Real numbers come from H2.
-- [ ] **S34 [agent] README.** After: S32, S33, H2. Owns: `README.md`, `docs`. Spec: §1, §8, §9.
+- [ ] **S34 [agent] README.** After: S32a, S33, H2. Owns: `README.md`, `docs`. Spec: §1, §8, §9.
   - Test first: none, because it is a document.
   - Done when: a reader finds, in this order, what the app is, screenshots from the tests, how to run it, the module diagram, three hard problems with links to their code and tests, the measured numbers, and what was left out on purpose. Every link works.
 
