@@ -239,6 +239,7 @@ abstract class AppShellCases {
 
         window.width = 839.dp
         back()
+        stock("AMBRV").assertDoesNotExist()
         mainClock.autoAdvance = false
         openStock("AMBRV")
         repeat(3) { mainClock.advanceTimeByFrame() }

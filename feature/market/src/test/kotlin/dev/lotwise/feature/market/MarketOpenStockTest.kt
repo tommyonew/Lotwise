@@ -3,6 +3,7 @@ package dev.lotwise.feature.market
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -10,6 +11,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.colorspace.ColorSpaces
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher.Companion.keyIsDefined
 import androidx.compose.ui.test.assertContentDescriptionEquals
@@ -17,8 +19,10 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.lifecycle.SavedStateHandle
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.lotwise.core.model.StockCode
@@ -45,8 +49,11 @@ class MarketOpenStockTest {
 
     private val market = marketOf("AGRIX", "BANKA", "CACAO")
     private var openStock by mutableStateOf<StockCode?>(null)
+    private var direction by mutableStateOf(LayoutDirection.Ltr)
     private lateinit var colors: ColorScheme
     private lateinit var prices: PriceColors
+
+    private val isRow = hasClickAction() and hasContentDescription(" rupiah, ", substring = true)
 
     @Before
     fun show() {
@@ -56,8 +63,8 @@ class MarketOpenStockTest {
             LotwiseTheme {
                 colors = MaterialTheme.colorScheme
                 prices = LotwiseTheme.prices
-                Surface {
-                    MarketScreen(onStockClick = {}, openStock = openStock, viewModel = viewModel)
+                CompositionLocalProvider(LocalLayoutDirection provides direction) {
+                    Surface { MarketScreen({}, openStock = openStock, viewModel = viewModel) }
                 }
             }
         }
@@ -68,7 +75,8 @@ class MarketOpenStockTest {
     fun `TalkBack says which stock is open, and nothing new about the others`() {
         openStock = StockCode("BANKA")
         assertSelected("BANKA")
-        compose.onNodeWithText("BANKA")
+        // The description of the row alone, without those of the texts in it.
+        compose.onNode(isRow and isSelected(), useUnmergedTree = true)
             .assertContentDescriptionEquals("BANKA, BANKA Company, 1,005 rupiah, up 0.50 percent")
 
         openStock = StockCode("CACAO")
@@ -105,8 +113,8 @@ class MarketOpenStockTest {
     fun `in the dark theme, the mark can be seen, and everything on it too`() = assertMark()
 
     @Test
-    @Config(qualifiers = "ar-ldrtl")
     fun `where the language reads from right to left, the bar is on the right`() {
+        direction = LayoutDirection.Rtl
         openStock = StockCode("BANKA")
         val row = compose.onNodeWithText("BANKA").captureToImage().toPixelMap()
         assertEquals(colors.primary, row[row.width - 1, row.height / 2])
@@ -145,7 +153,6 @@ class MarketOpenStockTest {
 
     /** Only these rows are selected. TalkBack would say "not selected" where it is only false. */
     private fun assertSelected(vararg codes: String) {
-        val isRow = hasClickAction() and hasContentDescription(" rupiah, ", substring = true)
         val rows = compose.onAllNodes(isRow and keyIsDefined(SemanticsProperties.Selected))
         assertEquals(
             codes.toList(),
