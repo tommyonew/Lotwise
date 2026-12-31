@@ -9,7 +9,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.colorspace.ColorSpaces
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -28,6 +27,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.lotwise.core.model.StockCode
 import dev.lotwise.core.ui.LotwiseTheme
 import dev.lotwise.core.ui.PriceColors
+import dev.lotwise.core.ui.contrast
 import kotlin.math.sqrt
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -135,6 +135,7 @@ class MarketOpenStockTest {
             "up" to prices.up,
             "down" to prices.down,
             "unchanged" to prices.unchanged,
+            "old price" to prices.stale,
         )
         texts.forEach { (name, color) ->
             val contrast = contrast(color, background)
@@ -159,13 +160,6 @@ class MarketOpenStockTest {
             rows.fetchSemanticsNodes().map { it.config[SemanticsProperties.Text].first().text },
         )
         codes.forEach { compose.onNodeWithText(it).assertIsSelected() }
-    }
-
-    /** The contrast ratio of the accessibility guidelines (WCAG 2), from 1 to 21. */
-    private fun contrast(one: Color, other: Color): Float {
-        val lighter = maxOf(one.luminance(), other.luminance())
-        val darker = minOf(one.luminance(), other.luminance())
-        return (lighter + 0.05f) / (darker + 0.05f)
     }
 
     /**

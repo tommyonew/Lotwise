@@ -76,10 +76,29 @@ class MarketRecompositionTest {
     }
 
     @Test
-    fun `a lost connection recomposes nothing while there are prices`() {
-        market.downSince.value = Instant.fromEpochSeconds(0)
+    fun `a lost connection recomposes each row once, and so does the reconnect`() {
+        for (downSince in listOf(Instant.fromEpochSeconds(0), null)) {
+            market.downSince.value = downSince
 
+            compose.waitForIdle()
+            assertEquals(3, compositions.runs["MarketRowItem"])
+            // What is above the list has no price.
+            assertEquals(null, compositions.runs["MarketControls"])
+            compositions.reset()
+        }
+    }
+
+    @Test
+    fun `a new quote recomposes only its own row, also after a reconnect`() {
+        market.downSince.value = Instant.fromEpochSeconds(0)
         compose.waitForIdle()
-        assertEquals(emptyMap<String, Int>(), compositions.runs)
+        market.downSince.value = null
+        compose.waitForIdle()
+        compositions.reset()
+
+        market.setPrice("BANKA", 1_005)
+
+        compose.onNodeWithText("1.005").assertIsDisplayed()
+        assertEquals(1, compositions.runs["MarketRowItem"])
     }
 }

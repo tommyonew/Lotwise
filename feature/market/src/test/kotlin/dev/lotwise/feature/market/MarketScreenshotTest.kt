@@ -5,6 +5,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.lotwise.core.data.FakeMarketRepository
 import dev.lotwise.core.data.MarketRepository
 import dev.lotwise.core.data.stockInfo
+import dev.lotwise.core.model.StockCode
 import dev.lotwise.core.ui.captureScreen
 import kotlin.time.Instant
 import kotlinx.collections.immutable.toImmutableList
@@ -40,13 +41,14 @@ class MarketScreenshotTest {
     )
 
     @Test
-    fun `the list`() {
-        val market = FakeMarketRepository(
-            samples.map { stockInfo(it.code, it.name) }.toImmutableList(),
-        )
-        samples.forEach { market.setPrice(it.code, it.price, it.reference) }
-        market.setStars("DOMZI", "CRUNV", "LORMI")
-        capture("list", market) { chooseSort(MarketSort.Change) }
+    fun `the list`() = capture("list", sampleMarket()) { chooseSort(MarketSort.Change) }
+
+    /** With the mark of the open stock, which only a wide window has. */
+    @Test
+    fun `old prices without a connection`() {
+        val market = sampleMarket()
+        market.downSince.value = Instant.fromEpochSeconds(0)
+        capture("old-prices", market, openStock = StockCode("CRUNV"))
     }
 
     @Test
@@ -70,14 +72,23 @@ class MarketScreenshotTest {
     @Test
     fun `no stocks`() = capture("no-stocks", marketWithoutStocks())
 
+    private fun sampleMarket(): FakeMarketRepository {
+        val stocks = samples.map { stockInfo(it.code, it.name) }.toImmutableList()
+        return FakeMarketRepository(stocks).apply {
+            samples.forEach { setPrice(it.code, it.price, it.reference) }
+            setStars("DOMZI", "CRUNV", "LORMI")
+        }
+    }
+
     private fun FakeMarketRepository.withPrice() = apply { setPrice("BANKA", 1_005) }
 
     private fun capture(
         name: String,
         market: MarketRepository,
+        openStock: StockCode? = null,
         choose: MarketViewModel.() -> Unit = {},
     ) {
         val viewModel = MarketViewModel(SavedStateHandle(), market).apply(choose)
-        captureScreen(name) { MarketScreen(onStockClick = {}, viewModel = viewModel) }
+        captureScreen(name) { MarketScreen({}, openStock = openStock, viewModel = viewModel) }
     }
 }

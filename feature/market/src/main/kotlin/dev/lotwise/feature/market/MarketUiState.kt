@@ -22,6 +22,7 @@ internal sealed interface MarketUiState {
         val view: MarketView,
         val rows: ImmutableList<MarketRow>,
         val isTabEmpty: Boolean = false,
+        val isStale: Boolean = false,
     ) : MarketUiState
 }
 
