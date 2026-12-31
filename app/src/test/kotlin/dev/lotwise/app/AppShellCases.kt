@@ -52,6 +52,9 @@ import dev.lotwise.core.model.Price
 import dev.lotwise.core.model.Rupiah
 import dev.lotwise.core.model.Side
 import dev.lotwise.core.model.StockCode
+import dev.lotwise.core.ui.assertAllIsWhole
+import dev.lotwise.core.ui.assertControls
+import dev.lotwise.core.ui.assertIsWhole
 import java.time.Duration
 import java.util.TimeZone
 import kotlin.math.abs
@@ -511,6 +514,69 @@ abstract class AppShellCases {
         }
 
     @Test
+    fun `everything that can be used has a label and at least 48 dp to touch`() {
+        // With the bar, the same on a small phone with large text, with the rail, and side by side.
+        val windows = listOf(360 to 1f, 320 to 2f, 600 to 1f, 840 to 1f)
+        for ((width, fontScale) in windows) {
+            appTest("w${width}dp-h3000dp", fontScale) {
+                dropLink()
+                // One row is enough, and the whole list would be behind the bar.
+                onNode(field("Search")).performTextInput("ambrv")
+                val market = arrayOf(
+                    *arrayOf("All", "Watchlist", "Search", "Clear the search"),
+                    *arrayOf("Sort by code", "Sort by change", "Sort by traded value"),
+                    "AMBRV, Ambrovar Plantations, 1,075 rupiah, up 0.47 percent",
+                    "AMBRV in the watchlist",
+                )
+                assertControls(*market, *TABS.toTypedArray())
+
+                openStock("AMBRV")
+                val stock = arrayOf(
+                    *arrayOf("Bid, 1,070 rupiah, 10 lots", "Bid, 1,065 rupiah, 20 lots"),
+                    *arrayOf("Offer, 1,075 rupiah, 30 lots", "Offer, 1,080 rupiah, 40 lots"),
+                    *arrayOf("Buy", "Sell"),
+                    *if (width == 840) market else arrayOf("Back"),
+                    *TABS.toTypedArray(),
+                )
+                assertControls(*stock)
+
+                onNodeWithText("Buy").performClick()
+                val ticket = arrayOf(
+                    *arrayOf("Buy", "Sell", "Price", "Price one step down", "Price one step up"),
+                    *arrayOf("Lots", "One lot less", "One lot more", "Buy 1 lot"),
+                    *Array(4) { "${it * 25 + 25} percent of the most lots that are possible" },
+                )
+                val sheet = if (width < 600) arrayOf("Close sheet", "Drag handle") else emptyArray()
+                assertControls(*stock, *ticket, *sheet)
+            }
+        }
+    }
+
+    @Test
+    fun `at 200 percent text nothing is cut off`() {
+        // With the bar of a small and of a usual phone, with the rail, and side by side.
+        for (width in listOf(320, 360, 600, 840)) {
+            appTest("w${width}dp-h4000dp", fontScale = 2f) {
+                dropLink()
+                tab("Portfolio").performClick()
+                assertAllIsWhole(*TABS.toTypedArray(), "Total value")
+                notice().assertIsWhole()
+                tab("Orders").performClick()
+                assertAllIsWhole(*TABS.toTypedArray(), "No open orders")
+                tab("Market").performClick()
+                onNode(field("Search")).performTextInput("ambrv")
+                // On the small phone, a word of the stock's name is on two lines.
+                if (width > 320) assertAllIsWhole(*TABS.toTypedArray(), "Ambrovar Plantations")
+                if (width == 840) onNodeWithText("Choose a stock").assertIsDisplayed()
+                openStock("AMBRV")
+                assertAllIsWhole(*TABS.toTypedArray(), "Latest trades")
+                onNodeWithText("Buy").performClick()
+                assertAllIsWhole("Total cost", "Buy 1 lot")
+            }
+        }
+    }
+
+    @Test
     fun `every tab has a banner with the time of the last prices until they are live again`() =
         inJakarta {
             appTest(PHONE) {
@@ -664,6 +730,22 @@ abstract class AppShellCases {
                 notice().assertIsDisplayed()
                 capture("shell-no-connection-$suffix")
             }
+        }
+    }
+
+    @Test
+    fun `pictures of a small phone with large text`() = inJakarta {
+        appTest("w320dp-h720dp-port-notnight-xhdpi", fontScale = 2f) {
+            setPosition()
+            for (tab in listOf("Orders", "Portfolio", "Market")) {
+                tab(tab).performSemanticsAction(SemanticsActions.OnClick)
+                if (tab == "Orders") tab("History").performSemanticsAction(SemanticsActions.OnClick)
+                capture("small-${tab.lowercase()}")
+            }
+            row("AMBRV").performSemanticsAction(SemanticsActions.OnClick)
+            capture("small-stock")
+            onNodeWithText("Buy").performSemanticsAction(SemanticsActions.OnClick)
+            capture("small-ticket")
         }
     }
 
