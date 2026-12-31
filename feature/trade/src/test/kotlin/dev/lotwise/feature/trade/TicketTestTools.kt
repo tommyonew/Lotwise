@@ -169,6 +169,13 @@ fun ComposeContentTestRule.showTicket(viewModel: TicketViewModel, onPlaced: () -
 fun SemanticsNodeInteractionsProvider.field(label: String): SemanticsNodeInteraction =
     onNode(hasText(label) and keyIsDefined(EditableText))
 
+/** The labels of what a new order and a change have in common. */
+val IN_EVERY_TICKET = arrayOf(
+    *arrayOf("Price", "Price one step down", "Price one step up"),
+    *arrayOf("Lots", "One lot less", "One lot more"),
+    *Array(4) { "${it * 25 + 25} percent of the most lots that are possible" },
+)
+
 /** What the eye sees in a field. For TalkBack, its number has no dots. */
 fun SemanticsNodeInteraction.assertShows(number: String): SemanticsNodeInteraction {
     assertEquals(number, textLayout().layoutInput.text.text)
