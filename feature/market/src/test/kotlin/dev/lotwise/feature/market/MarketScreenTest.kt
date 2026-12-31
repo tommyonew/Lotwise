@@ -41,6 +41,9 @@ import dev.lotwise.core.data.MarketRepository
 import dev.lotwise.core.data.stockInfo
 import dev.lotwise.core.model.StockCode
 import dev.lotwise.core.ui.LotwiseTheme
+import dev.lotwise.core.ui.assertAllIsWhole
+import dev.lotwise.core.ui.assertIsWhole
+import dev.lotwise.core.ui.textLayout
 import kotlin.time.Instant
 import kotlinx.collections.immutable.persistentListOf
 import org.junit.Assert.assertEquals
@@ -232,7 +235,7 @@ class MarketScreenTest {
         market.setPrice("CACAO", 64, reference = 64)
         compose.showMarket(market)
 
-        assertTrue(part(name).assertIsWhole().textLayout().lineCount > 1)
+        assertTrue(part(name).assertIsWhole(canBreakWords = true).textLayout().lineCount > 1)
         // The price stays on the line of the code, however long the name is.
         assertEquals(part("BANKA").getBoundsInRoot().top, part("24.600").getBoundsInRoot().top)
         val rightEdges = listOf("24.600", "▲ +11,82%", "64", "0,00%").map {
@@ -254,6 +257,23 @@ class MarketScreenTest {
     @Config(qualifiers = "w640dp-h360dp", fontScale = 2f)
     fun `at 200 percent text nothing is cut off in a low window`() = assertNothingIsCutOff()
 
+    @Test
+    @Config(qualifiers = "w320dp-h1200dp", fontScale = 2f)
+    fun `at 200 percent text no message is cut off on a small phone`() {
+        val market = marketOf("BANKA")
+        compose.showMarket(market)
+        compose.assertAllIsWhole("Loading")
+        market.downSince.value = Instant.fromEpochSeconds(0)
+        compose.assertAllIsWhole("No connection to the exchange")
+
+        market.downSince.value = null
+        market.setPrice("BANKA", 1_005)
+        compose.searchField().performTextInput("xyz")
+        compose.assertAllIsWhole("Nothing found", "Clear the search")
+        compose.onNodeWithText("Watchlist").performClick()
+        compose.assertAllIsWhole("Your watchlist is empty")
+    }
+
     /** Everything above the list, and the first row with the longest price and change. */
     private fun assertNothingIsCutOff() {
         val market = FakeMarketRepository(
@@ -266,7 +286,7 @@ class MarketScreenTest {
         (words + listOf("AMBRV", "24.600", "▲ +11,82%")).forEach {
             assertEquals(it, 1, part(it).assertIsWhole().textLayout().lineCount)
         }
-        part("Ambrovar Plantations").assertIsWhole()
+        part("Ambrovar Plantations").assertIsWhole(canBreakWords = true)
 
         compose.searchField().performTextInput("amb")
         listOf("Change", "Value", "Code").forEach { sort ->

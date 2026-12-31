@@ -32,6 +32,9 @@ import dev.lotwise.core.model.Side
 import dev.lotwise.core.model.StockCode
 import dev.lotwise.core.ui.LotwiseTheme
 import dev.lotwise.core.ui.PriceColors
+import dev.lotwise.core.ui.assertAllIsWhole
+import dev.lotwise.core.ui.assertIsWhole
+import dev.lotwise.core.ui.textLayout
 import kotlin.time.Instant
 import kotlinx.collections.immutable.persistentListOf
 import org.junit.Assert.assertEquals
@@ -218,8 +221,24 @@ class PortfolioScreenTest {
     fun `at 130 percent text nothing is cut off`() = assertNothingIsCutOff()
 
     @Test
+    @Config(qualifiers = "w360dp-h3000dp", fontScale = 2f)
+    fun `at 200 percent text nothing is cut off`() = assertNothingIsCutOff()
+
+    @Test
     @Config(qualifiers = "w320dp-h3000dp", fontScale = 2f)
     fun `at 200 percent text nothing is cut off on a small phone`() = assertNothingIsCutOff()
+
+    @Test
+    @Config(qualifiers = "w320dp-h3000dp", fontScale = 2f)
+    fun `at 200 percent text no message is cut off on a small phone`() {
+        orders.set(TestOrder(BANKA, Side.Buy, price = 1_000, lots = 1, 1_000 to 1))
+        market.downSince.value = Instant.fromEpochSeconds(0)
+        compose.showPortfolio(orders, market)
+        compose.assertAllIsWhole(NO_CONNECTION, "1 lot at –")
+
+        orders.setOrders(emptyList())
+        compose.assertAllIsWhole("You do not own any stocks. Open one and buy it.")
+    }
 
     /** Each text is whole and beside the others, also when all amounts have ten digits. */
     private fun assertNothingIsCutOff() {

@@ -137,6 +137,9 @@ class LotwiseThemeTest {
             "onErrorContainer" to (colors.onErrorContainer to colors.errorContainer),
             "inverseOnSurface" to (colors.inverseOnSurface to colors.inverseSurface),
             "inversePrimary" to (colors.inversePrimary to colors.inverseSurface),
+            // The two bars of the order book.
+            "onSurface on bids" to (colors.onSurface to colors.primaryContainer),
+            "onSurface on offers" to (colors.onSurface to colors.tertiaryContainer),
         )
     }
 

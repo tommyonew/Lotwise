@@ -43,6 +43,8 @@ import dev.lotwise.core.model.OrderState.Partial
 import dev.lotwise.core.model.OrderState.Rejected
 import dev.lotwise.core.model.OrderState.Sending
 import dev.lotwise.core.model.Side
+import dev.lotwise.core.ui.assertAllIsWhole
+import dev.lotwise.core.ui.assertControls
 import java.util.Locale
 import java.util.TimeZone
 import kotlin.time.Instant
@@ -266,6 +268,34 @@ class OrdersScreenTest {
         assertEquals(List(3) { ClientOrderId("A") }, orders.cancelled)
     }
 
+    @Test
+    fun `everything that can be used has a label and at least 48 dp to touch`() = assertUsable()
+
+    @Test
+    @Config(qualifiers = "w320dp-h1600dp", fontScale = 2f)
+    fun `at 200 percent text on a small phone, a finger still hits everything`() = assertUsable()
+
+    private fun assertUsable() {
+        orders.set(buy("bought", Filled), TestOrder(Side.Sell, 1_010, 1, id = "sell"), buy("buy"))
+        compose.showOrders(orders)
+        val screen = arrayOf(
+            "Open",
+            "History",
+            "Change the order to buy 10 lots of BANKA",
+            "Cancel the order to buy 10 lots of BANKA",
+            "Change the order to sell 1 lot of BANKA",
+            "Cancel the order to sell 1 lot of BANKA",
+        )
+        compose.assertControls(*screen)
+        compose.onNodeWithContentDescription("Cancel the order to sell 1 lot of BANKA")
+            .performClick()
+        compose.assertControls(*screen, "Cancel order", "Keep order")
+        compose.onNodeWithText("Keep order").performClick()
+        compose.onNodeWithText("History").performClick()
+        // An order that has ended has nothing to tap.
+        compose.assertControls("Open", "History")
+    }
+
     // Space
 
     @Test
@@ -309,6 +339,10 @@ class OrdersScreenTest {
     fun `on a phone nothing is cut off`() = assertNothingIsCutOff()
 
     @Test
+    @Config(qualifiers = "w360dp-h2400dp", fontScale = 2f)
+    fun `at 200 percent text nothing is cut off`() = assertNothingIsCutOff()
+
+    @Test
     @Config(qualifiers = "w320dp-h2400dp", fontScale = 2f)
     fun `at 200 percent text nothing is cut off on a small phone`() = assertNothingIsCutOff()
 
@@ -337,5 +371,10 @@ class OrdersScreenTest {
         )
         compose.onNodeWithText("History").performClick()
         compose.assertAllIsWhole("Rejected", "The exchange does not take this number of lots.")
+
+        orders.setOrders(emptyList())
+        compose.assertAllIsWhole("No finished orders yet")
+        compose.onNodeWithText("Open").performClick()
+        compose.assertAllIsWhole("No open orders")
     }
 }

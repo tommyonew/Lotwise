@@ -9,6 +9,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.lotwise.core.data.FakeOrderRepository
+import dev.lotwise.core.ui.assertAllIsWhole
+import dev.lotwise.core.ui.assertControls
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -62,6 +64,33 @@ class ConnectionMenuTest {
 
         compose.onNodeWithText("Total value").assertIsDisplayed()
         assertButtonIsAtTheTopRight()
+    }
+
+    /** On the whole screen, because only this variant has all of it. */
+    @Test
+    fun `everything that can be used has a label and at least 48 dp to touch`() = assertUsable()
+
+    @Test
+    @Config(qualifiers = "w320dp-h3000dp", fontScale = 2f)
+    fun `at 200 percent text on a small phone, a finger still hits everything`() = assertUsable()
+
+    private fun assertUsable() {
+        orders.setTradedAccount()
+        market.setPrices()
+        compose.showPortfolio(orders, market)
+        val screen = arrayOf(
+            "Connection",
+            "BANKA, Banka Company, 7 lots at 1,050 rupiah, worth 735,000 rupiah, " +
+                "profit 35,352 rupiah",
+            "CACAO, Cacao Traders, 20 lots at 60 rupiah, worth 120,000 rupiah, loss 8,192 rupiah",
+            "DAGAT, Dagat Shipping, 5 lots at 1,335 rupiah, worth 667,500 rupiah, profit 0 rupiah",
+        )
+        compose.assertControls(*screen)
+
+        compose.onNodeWithText("Connection").performClick()
+        val entries = arrayOf("Drop for 10 seconds", "Drop for 1 minute", "Lose the next reply")
+        compose.assertControls(*screen, *entries)
+        compose.assertAllIsWhole("Connection", *entries)
     }
 
     private fun assertButtonIsAtTheTopRight() {

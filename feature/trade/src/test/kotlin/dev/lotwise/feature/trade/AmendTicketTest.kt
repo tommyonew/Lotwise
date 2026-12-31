@@ -39,6 +39,8 @@ import dev.lotwise.core.model.Lots
 import dev.lotwise.core.model.OrderState
 import dev.lotwise.core.model.Side
 import dev.lotwise.core.ui.LotwiseTheme
+import dev.lotwise.core.ui.assertAllIsWhole
+import dev.lotwise.core.ui.assertControls
 import kotlin.time.Instant
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -241,7 +243,21 @@ class AmendTicketTest {
 
     @Test
     @Config(qualifiers = "w360dp-h1600dp")
+    fun `everything that can be used has a label and at least 48 dp to touch`() {
+        orders.set(buy("A"))
+        show()
+        compose.assertControls(*IN_EVERY_TICKET, "Change order")
+        orders.set(buy("A", OrderState.Cancelled))
+        compose.assertControls("Close")
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h1600dp")
     fun `on a phone nothing is cut off`() = assertNothingIsCutOff()
+
+    @Test
+    @Config(qualifiers = "w360dp-h2800dp", fontScale = 2f)
+    fun `at 200 percent text nothing is cut off`() = assertNothingIsCutOff()
 
     @Test
     @Config(qualifiers = "w320dp-h2800dp", fontScale = 2f)

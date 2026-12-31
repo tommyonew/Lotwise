@@ -12,12 +12,15 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -197,7 +200,7 @@ private fun TabBar(open: AppTab, onTabClick: (AppTab) -> Unit) = NavigationBar {
             selected = tab == open,
             onClick = { onTabClick(tab) },
             icon = { TabIcon(tab, isOpen = tab == open) },
-            label = { Text(stringResource(tab.label)) },
+            label = { TabLabel(tab) },
             colors = NavigationBarItemDefaults.colors(
                 selectedIconColor = colors.onPrimaryContainer,
                 selectedTextColor = colors.onSurface,
@@ -221,7 +224,7 @@ private fun TabRail(open: AppTab, onTabClick: (AppTab) -> Unit) = NavigationRail
                 selected = tab == open,
                 onClick = { onTabClick(tab) },
                 icon = { TabIcon(tab, isOpen = tab == open) },
-                label = { Text(stringResource(tab.label)) },
+                label = { TabLabel(tab) },
                 colors = NavigationRailItemDefaults.colors(
                     selectedIconColor = colors.onPrimaryContainer,
                     selectedTextColor = colors.onSurface,
@@ -230,6 +233,21 @@ private fun TabRail(open: AppTab, onTabClick: (AppTab) -> Unit) = NavigationRail
             )
         }
     }
+}
+
+/**
+ * It keeps away from the edge of the window. Where a large text does not fit into its third of a
+ * narrow bar, it gets a little smaller, because its word would break.
+ */
+@Composable
+private fun TabLabel(tab: AppTab) {
+    val fontSize = LocalTextStyle.current.fontSize
+    Text(
+        text = stringResource(tab.label),
+        modifier = Modifier.padding(horizontal = LotwiseTheme.spacing.extraSmall),
+        autoSize = TextAutoSize.StepBased(minFontSize = fontSize / 2, maxFontSize = fontSize),
+        maxLines = 1,
+    )
 }
 
 /** The tab that is open has a filled icon, so that it does not depend on the colour. */

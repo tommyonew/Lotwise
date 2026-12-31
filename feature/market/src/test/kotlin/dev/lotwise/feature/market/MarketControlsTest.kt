@@ -17,13 +17,11 @@ import androidx.compose.ui.platform.SoftwareKeyboardController
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher.Companion.expectValue
 import androidx.compose.ui.test.SemanticsMatcher.Companion.keyNotDefined
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertContentDescriptionEquals
-import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
@@ -31,7 +29,6 @@ import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertWidthIsAtLeast
-import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasImeAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.StateRestorationTester
@@ -59,6 +56,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.lotwise.core.data.FakeMarketRepository
 import dev.lotwise.core.data.stockInfo
 import dev.lotwise.core.ui.LotwiseTheme
+import dev.lotwise.core.ui.assertControls
 import kotlinx.collections.immutable.persistentListOf
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -67,6 +65,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
 
 /** The tabs, the search and the sort above the list. */
 @RunWith(AndroidJUnit4::class)
@@ -324,23 +323,34 @@ class MarketControlsTest {
     }
 
     @Test
-    fun `everything that can be used has a label and at least 48 dp to touch`() {
+    @Config(qualifiers = "w360dp-h800dp")
+    fun `everything that can be used has a label and at least 48 dp to touch`() = assertUsable()
+
+    @Test
+    @Config(qualifiers = "w320dp-h1200dp", fontScale = 2f)
+    fun `at 200 percent text on a small phone, a finger still hits everything`() = assertUsable()
+
+    private fun assertUsable() {
         compose.showMarket(market)
         compose.searchField().performTextInput("a")
-        val controls = compose.onAllNodes(hasClickAction())
-        // The tabs, the field with its button, the sorts, and three rows with a star each.
-        controls.assertCountEquals(2 + 2 + 3 + 3 * 2)
-        controls.fetchSemanticsNodes().forEach { node ->
-            // What reacts to a finger. A chip is less high than that, with free space around it.
-            val size = node.touchBoundsInRoot.size
-            val min = with(compose.density) { 48.dp.toPx() }
-            assertTrue("$size for $node", size.width >= min && size.height >= min)
-            val label = node.config.getOrNull(SemanticsProperties.ContentDescription)
-                ?: node.config.getOrNull(SemanticsProperties.Text)?.map { it.text }
-            assertTrue("$node", label.orEmpty().any { it.isNotBlank() })
-        }
+        val aboveTheList = arrayOf(
+            *arrayOf("All", "Watchlist", "Search", "Clear the search"),
+            *arrayOf("Sort by code", "Sort by change", "Sort by traded value"),
+        )
+        compose.assertControls(
+            *aboveTheList,
+            "AGRIX, Golden Farms, 995 rupiah, down 0.50 percent",
+            "AGRIX in the watchlist",
+            "BANKA, Union Savings, 1,005 rupiah, up 0.50 percent",
+            "BANKA in the watchlist",
+            "CACAO, Sweet Traders, 1,000 rupiah, unchanged",
+            "CACAO in the watchlist",
+        )
         // A smaller star would take these touches from the row beside it.
         compose.star("BANKA").assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
+
+        compose.searchField().performTextReplacement("xyz")
+        compose.assertControls(*aboveTheList, "Clear the search")
     }
 
     @Composable

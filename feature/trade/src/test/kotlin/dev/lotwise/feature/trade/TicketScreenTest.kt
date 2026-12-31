@@ -16,7 +16,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.SemanticsPropertyKey
-import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher.Companion.expectValue
 import androidx.compose.ui.test.SemanticsMatcher.Companion.keyIsDefined
@@ -73,6 +72,9 @@ import dev.lotwise.core.model.Side
 import dev.lotwise.core.model.Side.Buy
 import dev.lotwise.core.model.Side.Sell
 import dev.lotwise.core.ui.LotwiseTheme
+import dev.lotwise.core.ui.assertControls
+import dev.lotwise.core.ui.assertIsWhole
+import dev.lotwise.core.ui.textLayout
 import kotlin.time.Instant
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.CompletableDeferred
@@ -649,16 +651,19 @@ class TicketScreenTest {
     // Space
 
     @Test
-    fun `everything that can be used has a label and is at least 48 dp`() {
+    fun `everything that can be used has a label and is at least 48 dp`() = assertUsable()
+
+    @Test
+    @Config(qualifiers = "w320dp-h2400dp", fontScale = 2f)
+    fun `at 200 percent text on a small phone, a finger still hits everything`() = assertUsable()
+
+    private fun assertUsable() {
         show()
+        compose.assertControls("Buy", "Sell", *IN_EVERY_TICKET, "Buy 1 lot")
+        // Here, all of that is the element itself, and not free space around it.
         val controls = compose.onAllNodes(hasClickAction())
-        // The switch, two fields, four step buttons, four percent buttons and the last one.
-        controls.assertCountEquals(2 + 2 + 4 + 4 + 1)
-        controls.fetchSemanticsNodes().forEachIndexed { index, node ->
-            controls[index].assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp)
-            val label = node.config.getOrNull(SemanticsProperties.ContentDescription)
-                ?: node.config.getOrNull(SemanticsProperties.Text)?.map { it.text }
-            assertTrue("$node", label.orEmpty().any { it.isNotBlank() })
+        repeat(controls.fetchSemanticsNodes().size) {
+            controls[it].assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp)
         }
     }
 
@@ -763,7 +768,8 @@ class TicketScreenTest {
             useUnmergedTree = true,
         )
         val shown = texts.fetchSemanticsNodes().indices.map { index ->
-            val layout = texts[index].assertIsWhole().textLayout()
+            // In the narrow dialog, an amount in a sentence can need two lines.
+            val layout = texts[index].assertIsWhole(canBreakWords = true).textLayout()
             val text = layout.layoutInput.text.text
             if (' ' !in text) assertEquals("Lines of \"$text\"", 1, layout.lineCount)
             text

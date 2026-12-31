@@ -151,7 +151,7 @@ class ValueTextsTest {
         }
 
         val amount = compose.onNodeWithText("\u2212Rp9.999.999.999.999")
-        amount.assertNothingIsCutOff()
+        amount.assertIsWhole()
         assertEquals(1, amount.textLayout().lineCount)
     }
 
