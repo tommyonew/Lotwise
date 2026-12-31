@@ -64,6 +64,26 @@ class ValueTextsTest {
         assertEquals(3, setOf(prices.up, prices.down, prices.unchanged).size)
     }
 
+    @Test
+    fun `an old price has the same grey in every direction, and keeps its arrow`() {
+        show {
+            Column {
+                listOf(810, 795, 800).forEach {
+                    val change = PriceChange(last = Price(it), reference = Price(800))
+                    ChangeText(change, color = prices.of(change.direction, isStale = true))
+                }
+            }
+        }
+
+        listOf("▲ +1,25%", "▼ \u22120,63%", "0,00%").forEach {
+            assertEquals(it, prices.stale, colorOf(it))
+        }
+        assertTrue(prices.stale != prices.up && prices.stale != prices.down)
+        assertEquals(prices.stale, prices.ofPlain(isStale = true))
+        // Then the text keeps the colour that it has from its surroundings.
+        assertEquals(Color.Unspecified, prices.ofPlain(isStale = false))
+    }
+
     // The arrow comes from another font, whose lines are higher. A list would jump by a pixel or
     // more whenever a price leaves its reference.
     @Test

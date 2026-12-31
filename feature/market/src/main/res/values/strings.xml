@@ -7,6 +7,9 @@
     <string name="market_spoken_row">%1$s, %2$s, %3$s, %4$s</string>
     <!-- TalkBack says "Double tap to" in front of it. -->
     <string name="market_open_stock">open the stock</string>
+    <!-- For TalkBack: the state of the row whose stock is open beside the list, while there is no
+         connection. -->
+    <string name="market_selected_not_live">Selected, not live</string>
 
     <!-- For TalkBack: the star of a stock, which is on or off, as in "BANKA in the watchlist". -->
     <string name="market_star">%1$s in the watchlist</string>

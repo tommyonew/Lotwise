@@ -59,13 +59,17 @@ class StockViewModel @AssistedInject constructor(
     ): StockUiState {
         val details = latest.value
         return when {
-            details != null -> loaded(details, candles)
+            details != null -> loaded(details, candles, isStale = latest.downSince != null)
             latest.downSince != null -> StockUiState.NoConnection
             else -> StockUiState.Loading
         }
     }
 
-    private fun loaded(details: StockDetails, candles: ImmutableList<Candle>): StockUiState {
+    private fun loaded(
+        details: StockDetails,
+        candles: ImmutableList<Candle>,
+        isStale: Boolean,
+    ): StockUiState {
         val (quote, book, trades) = details
         return StockUiState.Loaded(
             header = StockHeader(
@@ -82,6 +86,7 @@ class StockViewModel @AssistedInject constructor(
             trades = trades.take(MAX_TRADES)
                 .map { Trade(it.number, it.price, it.lots, it.at) }
                 .toImmutableList(),
+            isStale = isStale,
         )
     }
 

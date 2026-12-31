@@ -20,8 +20,10 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Constraints
 import dev.lotwise.core.model.Rupiah
 import dev.lotwise.core.ui.LotwiseTheme
+import dev.lotwise.core.ui.PriceDirection
 import dev.lotwise.core.ui.RupiahText
 import dev.lotwise.core.ui.spoken
+import dev.lotwise.core.ui.spokenAsStale
 
 /** In multiples of the text size, so that a label and an amount of ten digits fit. */
 private const val MIN_WIDTH_FOR_TWO = 20
@@ -35,28 +37,37 @@ internal fun Rupiah.withoutSign(): Rupiah = if (isLoss) Rupiah(0) - this else th
 @Composable
 internal fun Figures(state: PortfolioUiState.Loaded, modifier: Modifier = Modifier) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(LotwiseTheme.spacing.small)) {
-        TotalValue(state.totalValue)
+        TotalValue(state.totalValue, state.isStale)
         CashFigure(stringResource(R.string.portfolio_available_cash), state.availableCash)
         CashFigure(stringResource(R.string.portfolio_held_cash), state.heldCash)
         ProfitFigure(
             label = stringResource(R.string.portfolio_realised_profit),
             lossLabel = stringResource(R.string.portfolio_realised_loss),
             profit = state.realisedProfit,
+            // It comes from the fills, and no new price changes it.
+            isStale = false,
         )
         ProfitFigure(
             label = stringResource(R.string.portfolio_unrealised_profit),
             lossLabel = stringResource(R.string.portfolio_unrealised_loss),
             profit = state.unrealisedProfit,
+            isStale = state.isStale,
         )
     }
 }
 
 @Composable
-private fun TotalValue(amount: Rupiah?) {
+private fun TotalValue(amount: Rupiah?, isStale: Boolean) {
     val label = stringResource(R.string.portfolio_total_value)
-    Column(Modifier.spokenAs(spokenFigure(label, amount))) {
+    // What is not known yet is not old.
+    val isOld = isStale && amount != null
+    Column(Modifier.spokenAs(spokenFigure(label, amount)).spokenAsStale(isOld)) {
         Label(label)
-        AmountText(amount, MaterialTheme.typography.displaySmall)
+        AmountText(
+            amount = amount,
+            style = MaterialTheme.typography.displaySmall,
+            color = LotwiseTheme.prices.ofPlain(isOld),
+        )
     }
 }
 
@@ -68,13 +79,19 @@ private fun CashFigure(label: String, amount: Rupiah) = SideBySide(
 )
 
 @Composable
-private fun ProfitFigure(label: String, lossLabel: String, profit: Rupiah?) = SideBySide(
-    modifier = Modifier.spokenAs(
-        spokenFigure(if (profit?.isLoss == true) lossLabel else label, profit?.withoutSign()),
-    ),
-    first = { Label(label) },
-    second = { ProfitText(profit, MaterialTheme.typography.bodyMedium) },
-)
+private fun ProfitFigure(label: String, lossLabel: String, profit: Rupiah?, isStale: Boolean) =
+    SideBySide(
+        modifier = Modifier
+            .spokenAs(
+                spokenFigure(
+                    label = if (profit?.isLoss == true) lossLabel else label,
+                    amount = profit?.withoutSign(),
+                ),
+            )
+            .spokenAsStale(isStale && profit != null),
+        first = { Label(label) },
+        second = { ProfitText(profit, isStale, MaterialTheme.typography.bodyMedium) },
+    )
 
 @Composable
 private fun Label(text: String) = Text(
@@ -100,15 +117,15 @@ internal fun AmountText(
     }
 }
 
-/** `▲ +Rp3.500` or `▼ −Rp1.250` in the colour of the direction. */
+/** `▲ +Rp3.500` or `▼ −Rp1.250` in the colour of the direction, or in grey with [isStale]. */
 @Composable
-internal fun ProfitText(profit: Rupiah?, style: TextStyle) {
-    val prices = LotwiseTheme.prices
-    val (arrow, color) = when {
-        profit == null || profit == Rupiah(0) -> null to prices.unchanged
-        profit.isLoss -> "▼" to prices.down
-        else -> "▲" to prices.up
+internal fun ProfitText(profit: Rupiah?, isStale: Boolean, style: TextStyle) {
+    val (arrow, direction) = when {
+        profit == null || profit == Rupiah(0) -> null to PriceDirection.Unchanged
+        profit.isLoss -> "▼" to PriceDirection.Down
+        else -> "▲" to PriceDirection.Up
     }
+    val color = LotwiseTheme.prices.of(direction, isStale)
     Row(
         horizontalArrangement = Arrangement.spacedBy(LotwiseTheme.spacing.extraSmall),
         verticalAlignment = Alignment.CenterVertically,

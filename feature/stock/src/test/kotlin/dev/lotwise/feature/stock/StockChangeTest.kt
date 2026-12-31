@@ -20,6 +20,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.lotwise.core.data.stockQuote
 import dev.lotwise.core.ui.LotwiseTheme
 import dev.lotwise.core.ui.PriceColors
+import kotlin.time.Instant
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -54,6 +55,20 @@ class StockChangeTest {
             isFlashing()
         }
         assertTrue("$frames", true in frames)
+    }
+
+    @Test
+    fun `a price that is the same after a lost connection does not flash`() {
+        market.setStock(BANKA, stockQuote(1_000))
+        show()
+
+        for (downSince in listOf(Instant.fromEpochSeconds(0), null)) {
+            market.downSince.value = downSince
+            repeat(10) {
+                advanceFrame()
+                assertFalse("Frame $it", isFlashing())
+            }
+        }
     }
 
     // As on a tablet, where the list changes the stock beside it.

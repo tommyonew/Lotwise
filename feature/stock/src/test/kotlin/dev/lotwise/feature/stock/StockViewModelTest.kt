@@ -207,7 +207,7 @@ class StockViewModelTest {
     }
 
     @Test
-    fun `with a price, a lost connection changes nothing`() = runTest {
+    fun `with a price, a lost connection only makes it old until the new ones come`() = runTest {
         repository.setStock(BANKA)
         repository.setCandles(BANKA, listOf(candle(1)))
 
@@ -219,8 +219,10 @@ class StockViewModelTest {
             assertEquals(1, loaded.candles.size)
 
             repository.downSince.value = Instant.fromEpochSeconds(0)
-            runCurrent()
-            expectNoEvents()
+            assertEquals(loaded.copy(isStale = true), awaitItem())
+
+            repository.downSince.value = null
+            assertEquals(loaded, awaitItem())
         }
     }
 

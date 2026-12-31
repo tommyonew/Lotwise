@@ -19,6 +19,7 @@ import dev.lotwise.core.data.FakeMarketRepository
 import dev.lotwise.core.model.StockCode
 import dev.lotwise.core.ui.LotwiseTheme
 import dev.lotwise.core.ui.PriceColors
+import kotlin.time.Instant
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -52,6 +53,19 @@ class MarketFlashTest {
 
         market.setPrice("BANKA", 995)
 
+        assertEquals(setOf("BANKA"), rowsThatFlash("AGRIX", "BANKA", "CACAO"))
+    }
+
+    @Test
+    fun `after a lost connection, only the row with a new price flashes`() {
+        val market = marketOf("AGRIX", "BANKA", "CACAO")
+        show(market, "AGRIX", "BANKA", "CACAO", openStock = StockCode("AGRIX"))
+
+        market.downSince.value = Instant.fromEpochSeconds(0)
+        assertEquals(emptySet<String>(), rowsThatFlash("AGRIX", "BANKA", "CACAO"))
+
+        market.setPrice("BANKA", 1_005)
+        market.downSince.value = null
         assertEquals(setOf("BANKA"), rowsThatFlash("AGRIX", "BANKA", "CACAO"))
     }
 

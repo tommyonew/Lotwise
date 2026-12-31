@@ -85,6 +85,7 @@ internal val LightPrices = PriceColors(
     up = Color(0xFF1B6B3A),
     down = Color(0xFFA8243A),
     unchanged = LightColors.onSurfaceVariant,
+    stale = LightColors.onSurfaceVariant,
     flashUp = Color(0xFFCFEBD5),
     flashDown = Color(0xFFF9D9D8),
 )
@@ -93,6 +94,7 @@ internal val DarkPrices = PriceColors(
     up = Color(0xFF7FD69A),
     down = Color(0xFFFFA8A8),
     unchanged = DarkColors.onSurfaceVariant,
+    stale = DarkColors.onSurfaceVariant,
     flashUp = Color(0xFF1F4A2E),
     flashDown = Color(0xFF5E2229),
 )

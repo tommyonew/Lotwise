@@ -2,7 +2,10 @@ package dev.lotwise.core.ui
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import dev.lotwise.core.model.Lots
 import dev.lotwise.core.model.Price
 import dev.lotwise.core.model.Rupiah
@@ -48,4 +51,16 @@ fun PriceChange.spoken(): String {
         PriceDirection.Down -> stringResource(R.string.ui_spoken_change_down, percentage)
         PriceDirection.Unchanged -> stringResource(R.string.ui_spoken_change_none)
     }
+}
+
+/**
+ * For an element that TalkBack reads as a whole. With [isStale], it also says once that the prices in
+ * it are not live.
+ *
+ * Not for an element that is selected: Compose only passes on one state, and would leave that out.
+ */
+@Composable
+fun Modifier.spokenAsStale(isStale: Boolean): Modifier {
+    val notLive = stringResource(R.string.ui_not_live)
+    return if (isStale) semantics { stateDescription = notLive } else this
 }

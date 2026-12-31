@@ -23,10 +23,18 @@ import dev.lotwise.core.ui.PriceFlash
 import dev.lotwise.core.ui.format
 import dev.lotwise.core.ui.formatPlain
 import dev.lotwise.core.ui.spoken
+import dev.lotwise.core.ui.spokenAsStale
 
-/** The name of the stock, its last price, the prices of the day and both daily limits. */
+/**
+ * The name of the stock, its last price, the prices of the day and both daily limits. With [isStale],
+ * the prices are not live.
+ */
 @Composable
-internal fun StockHeaderSection(header: StockHeader, modifier: Modifier = Modifier) {
+internal fun StockHeaderSection(
+    header: StockHeader,
+    isStale: Boolean,
+    modifier: Modifier = Modifier,
+) {
     val spacing = LotwiseTheme.spacing
     Column(modifier, verticalArrangement = Arrangement.spacedBy(spacing.medium)) {
         Column(Modifier.semantics(mergeDescendants = true) { heading() }) {
@@ -37,13 +45,13 @@ internal fun StockHeaderSection(header: StockHeader, modifier: Modifier = Modifi
                 style = MaterialTheme.typography.bodyMedium,
             )
         }
-        LastPrice(header)
+        LastPrice(header, isStale)
         TwoColumns(
             first = {
                 Column {
-                    LabelledPrice(stringResource(R.string.stock_open), header.open)
-                    LabelledPrice(stringResource(R.string.stock_high), header.high)
-                    LabelledPrice(stringResource(R.string.stock_low), header.low)
+                    LabelledPrice(stringResource(R.string.stock_open), header.open, isStale)
+                    LabelledPrice(stringResource(R.string.stock_high), header.high, isStale)
+                    LabelledPrice(stringResource(R.string.stock_low), header.low, isStale)
                 }
             },
             second = {
@@ -51,9 +59,11 @@ internal fun StockHeaderSection(header: StockHeader, modifier: Modifier = Modifi
                     LabelledPrice(
                         label = stringResource(R.string.stock_previous_close),
                         price = header.change.reference,
+                        isStale = isStale,
                     )
-                    LabelledPrice(stringResource(R.string.stock_upper_limit), header.limits.upper)
-                    LabelledPrice(stringResource(R.string.stock_lower_limit), header.limits.lower)
+                    val limits = header.limits
+                    LabelledPrice(stringResource(R.string.stock_upper_limit), limits.upper, isStale)
+                    LabelledPrice(stringResource(R.string.stock_lower_limit), limits.lower, isStale)
                 }
             },
         )
@@ -62,12 +72,13 @@ internal fun StockHeaderSection(header: StockHeader, modifier: Modifier = Modifi
 
 /** The change is on the line of the price, or below it when a large text needs the width. */
 @Composable
-private fun LastPrice(header: StockHeader) {
+private fun LastPrice(header: StockHeader, isStale: Boolean) {
     val spacing = LotwiseTheme.spacing
+    val prices = LotwiseTheme.prices
     val price = header.change.last
     val spoken = price.spoken()
     FlowRow(
-        modifier = Modifier.semantics(mergeDescendants = true) {},
+        modifier = Modifier.semantics(mergeDescendants = true) {}.spokenAsStale(isStale),
         horizontalArrangement = Arrangement.spacedBy(spacing.small),
     ) {
         // A flash is a little wider than its price. The offset keeps the price below the name.
@@ -83,12 +94,14 @@ private fun LastPrice(header: StockHeader) {
                 modifier = Modifier
                     .padding(horizontal = spacing.extraSmall)
                     .semantics { contentDescription = spoken },
+                color = prices.ofPlain(isStale),
                 style = MaterialTheme.typography.displaySmall,
             )
         }
         ChangeText(
             change = header.change,
             modifier = Modifier.alignByBaseline(),
+            color = prices.of(header.change.direction, isStale),
             style = MaterialTheme.typography.titleMedium,
         )
     }
@@ -96,12 +109,13 @@ private fun LastPrice(header: StockHeader) {
 
 /** TalkBack reads both together, as in "Open, 1,010 rupiah". */
 @Composable
-private fun LabelledPrice(label: String, price: Price) {
+private fun LabelledPrice(label: String, price: Price, isStale: Boolean) {
     val spoken = price.spoken()
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .semantics(mergeDescendants = true) {}
+            .spokenAsStale(isStale)
             .padding(vertical = LotwiseTheme.spacing.extraSmall),
     ) {
         Text(
@@ -113,6 +127,7 @@ private fun LabelledPrice(label: String, price: Price) {
         Text(
             text = price.formatPlain(),
             modifier = Modifier.semantics { contentDescription = spoken },
+            color = LotwiseTheme.prices.ofPlain(isStale),
             style = MaterialTheme.typography.bodyMedium,
         )
     }

@@ -45,6 +45,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -249,6 +250,7 @@ private fun MarketList(
             MarketRowItem(
                 row = row,
                 isOpen = row.code == openStock,
+                isStale = state.isStale,
                 onStockClick = onStockClick,
                 onStarChange = onStarChange,
                 modifier = Modifier.widthIn(max = MaxRowWidth),
@@ -261,11 +263,13 @@ private fun MarketList(
 private fun MarketRowItem(
     row: MarketRow,
     isOpen: Boolean,
+    isStale: Boolean,
     onStockClick: (StockCode) -> Unit,
     onStarChange: (StockCode, Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val spacing = LotwiseTheme.spacing
+    val prices = LotwiseTheme.prices
     val price = row.change.last
     val spoken = stringResource(
         R.string.market_spoken_row,
@@ -274,6 +278,12 @@ private fun MarketRowItem(
         price.spoken(),
         row.change.spoken(),
     )
+    // Compose only passes on one state, and would leave out that the row is selected.
+    val notLive = when {
+        !isStale -> null
+        isOpen -> stringResource(R.string.market_selected_not_live)
+        else -> stringResource(UiR.string.ui_not_live)
+    }
     Column(if (isOpen) modifier.marked() else modifier) {
         // With this space, the star itself ends where the line below ends.
         Row(
@@ -290,6 +300,7 @@ private fun MarketRowItem(
                         contentDescription = spoken
                         // Not false for the others: TalkBack would say "not selected" on each.
                         if (isOpen) selected = true
+                        if (notLive != null) stateDescription = notLive
                     }
                     .padding(start = spacing.medium)
                     .padding(vertical = spacing.small),
@@ -317,12 +328,14 @@ private fun MarketRowItem(
                         Text(
                             text = price.formatPlain(),
                             modifier = numberModifier,
+                            color = prices.ofPlain(isStale),
                             style = MaterialTheme.typography.titleMedium,
                         )
                     }
                     ChangeText(
                         row.change,
                         numberModifier,
+                        color = prices.of(row.change.direction, isStale),
                         style = MaterialTheme.typography.bodyMedium,
                     )
                 }

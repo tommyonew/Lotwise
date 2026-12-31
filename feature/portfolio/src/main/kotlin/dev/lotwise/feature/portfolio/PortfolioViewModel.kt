@@ -48,6 +48,7 @@ class PortfolioViewModel @Inject constructor(orders: OrderRepository, market: Ma
             realisedProfit = account.realisedProfit,
             unrealisedProfit = rows.sumFrom(Rupiah(0)) { it.profit },
             positions = rows.toImmutableList(),
+            isStale = latest.downSince != null && rows.any { it.worth != null },
         )
     }
 

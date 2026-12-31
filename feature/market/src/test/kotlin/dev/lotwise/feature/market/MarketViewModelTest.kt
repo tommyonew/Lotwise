@@ -77,7 +77,7 @@ class MarketViewModelTest {
     }
 
     @Test
-    fun `with prices, a lost connection changes nothing`() = runTest {
+    fun `with prices, a lost connection makes them old until the new ones come`() = runTest {
         repository.setPrice("BANKA", 1_005)
 
         viewModel().uiState.test {
@@ -85,8 +85,10 @@ class MarketViewModelTest {
             assertEquals(loaded(banka), awaitItem())
 
             repository.downSince.value = Instant.fromEpochSeconds(0)
-            runCurrent()
-            expectNoEvents()
+            assertEquals(loaded(banka).copy(isStale = true), awaitItem())
+
+            repository.downSince.value = null
+            assertEquals(loaded(banka), awaitItem())
         }
     }
 

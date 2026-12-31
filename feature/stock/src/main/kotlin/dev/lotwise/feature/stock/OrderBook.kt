@@ -32,6 +32,7 @@ import dev.lotwise.core.ui.LotwiseTheme
 import dev.lotwise.core.ui.format
 import dev.lotwise.core.ui.formatPlain
 import dev.lotwise.core.ui.spoken
+import dev.lotwise.core.ui.spokenAsStale
 import kotlinx.collections.immutable.ImmutableList
 
 private val MinLevelHeight = 48.dp
@@ -48,10 +49,14 @@ private enum class Side(
     Offers(R.string.stock_offers, R.string.stock_no_offers, R.string.stock_spoken_offer),
 }
 
-/** Both sides of the [book]. A tap on a level calls back with its price. */
+/**
+ * Both sides of the [book]. A tap on a level calls back with its price, also with [isStale], when the
+ * levels are not live.
+ */
 @Composable
 internal fun OrderBookSection(
     book: OrderBook,
+    isStale: Boolean,
     onPriceClick: (Price) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -60,10 +65,12 @@ internal fun OrderBookSection(
     TwoColumns(
         modifier = modifier,
         first = {
-            BookSide(Side.Bids, book.bids, book.largest, colors.primaryContainer, onPriceClick)
+            val barColor = colors.primaryContainer
+            BookSide(Side.Bids, book.bids, book.largest, isStale, barColor, onPriceClick)
         },
         second = {
-            BookSide(Side.Offers, book.offers, book.largest, colors.tertiaryContainer, onPriceClick)
+            val barColor = colors.tertiaryContainer
+            BookSide(Side.Offers, book.offers, book.largest, isStale, barColor, onPriceClick)
         },
     )
 }
@@ -73,6 +80,7 @@ private fun BookSide(
     side: Side,
     levels: ImmutableList<BookLevel>,
     largest: Lots,
+    isStale: Boolean,
     barColor: Color,
     onPriceClick: (Price) -> Unit,
 ) {
@@ -99,7 +107,7 @@ private fun BookSide(
             // With the key, a touch belongs to a price and not to a place. Otherwise the finger
             // would choose the price that has just arrived under it.
             key(level.price.value) {
-                Level(side, level, largest, barColor, onClick = { onPriceClick(level.price) })
+                Level(side, level, largest, isStale, barColor) { onPriceClick(level.price) }
             }
         }
         if (levels.isEmpty()) {
@@ -126,10 +134,12 @@ private fun Level(
     side: Side,
     level: BookLevel,
     largest: Lots,
+    isStale: Boolean,
     barColor: Color,
     onClick: () -> Unit,
 ) {
     val spacing = LotwiseTheme.spacing
+    val textColor = LotwiseTheme.prices.ofPlain(isStale)
     val spoken = stringResource(side.spoken, level.price.spoken(), level.lots.spoken())
     Row(
         modifier = Modifier
@@ -139,6 +149,7 @@ private fun Level(
                 onClick = onClick,
             )
             .semantics { contentDescription = spoken }
+            .spokenAsStale(isStale)
             // Keeps the bars of two levels apart.
             .padding(vertical = spacing.extraSmall / 2)
             .drawBehind {
@@ -151,12 +162,14 @@ private fun Level(
         Text(
             text = level.price.formatPlain(),
             modifier = Modifier.priceWidth().spokenByLevel(),
+            color = textColor,
             textAlign = TextAlign.End,
             style = MaterialTheme.typography.titleSmall,
         )
         Text(
             text = level.lots.format(),
             modifier = Modifier.weight(1f).spokenByLevel(),
+            color = textColor,
             textAlign = TextAlign.End,
             style = MaterialTheme.typography.bodyMedium,
         )

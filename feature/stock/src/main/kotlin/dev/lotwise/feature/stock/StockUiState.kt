@@ -21,13 +21,15 @@ internal sealed interface StockUiState {
 
     /**
      * The [candles] are from the oldest to the newest, and there are none while they are loading.
-     * The [trades] are in the order in which the screen shows them.
+     * The [trades] are in the order in which the screen shows them. With [isStale], the link is down,
+     * and the [header] and the [book] are the last ones from before.
      */
     data class Loaded(
         val header: StockHeader,
         val candles: ImmutableList<Candle>,
         val book: OrderBook,
         val trades: ImmutableList<Trade>,
+        val isStale: Boolean = false,
     ) : StockUiState
 }
 

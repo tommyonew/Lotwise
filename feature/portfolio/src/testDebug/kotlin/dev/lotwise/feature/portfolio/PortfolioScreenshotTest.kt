@@ -1,8 +1,10 @@
 package dev.lotwise.feature.portfolio
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import dev.lotwise.core.data.FakeMarketRepository
 import dev.lotwise.core.data.FakeOrderRepository
 import dev.lotwise.core.ui.captureScreen
+import kotlin.time.Instant
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -18,13 +20,20 @@ class PortfolioScreenshotTest {
     }
 
     @Test
+    fun `old prices without a connection`() {
+        orders.setTradedAccount()
+        capture("old-prices") { downSince.value = Instant.fromEpochSeconds(0) }
+    }
+
+    @Test
     fun `the first start`() {
         orders.setOrders(emptyList())
         capture("first-start")
     }
 
-    private fun capture(name: String) {
-        val viewModel = PortfolioViewModel(orders, market().apply { setPrices() })
+    private fun capture(name: String, change: FakeMarketRepository.() -> Unit = {}) {
+        val market = market().apply { setPrices() }.apply(change)
+        val viewModel = PortfolioViewModel(orders, market)
         captureScreen(name) { PortfolioScreen({}, {}, {}, viewModel = viewModel) }
     }
 }
