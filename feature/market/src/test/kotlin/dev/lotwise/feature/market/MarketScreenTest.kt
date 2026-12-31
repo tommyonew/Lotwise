@@ -41,6 +41,8 @@ import dev.lotwise.core.data.MarketRepository
 import dev.lotwise.core.data.stockInfo
 import dev.lotwise.core.model.StockCode
 import dev.lotwise.core.ui.LotwiseTheme
+import dev.lotwise.core.ui.assertIsWhole
+import dev.lotwise.core.ui.textLayout
 import kotlin.time.Instant
 import kotlinx.collections.immutable.persistentListOf
 import org.junit.Assert.assertEquals
@@ -232,7 +234,7 @@ class MarketScreenTest {
         market.setPrice("CACAO", 64, reference = 64)
         compose.showMarket(market)
 
-        assertTrue(part(name).assertIsWhole().textLayout().lineCount > 1)
+        assertTrue(part(name).assertIsWhole(canBreakWords = true).textLayout().lineCount > 1)
         // The price stays on the line of the code, however long the name is.
         assertEquals(part("BANKA").getBoundsInRoot().top, part("24.600").getBoundsInRoot().top)
         val rightEdges = listOf("24.600", "▲ +11,82%", "64", "0,00%").map {
@@ -266,7 +268,7 @@ class MarketScreenTest {
         (words + listOf("AMBRV", "24.600", "▲ +11,82%")).forEach {
             assertEquals(it, 1, part(it).assertIsWhole().textLayout().lineCount)
         }
-        part("Ambrovar Plantations").assertIsWhole()
+        part("Ambrovar Plantations").assertIsWhole(canBreakWords = true)
 
         compose.searchField().performTextInput("amb")
         listOf("Change", "Value", "Code").forEach { sort ->

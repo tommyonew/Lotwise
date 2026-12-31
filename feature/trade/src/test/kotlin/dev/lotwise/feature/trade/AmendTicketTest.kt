@@ -39,6 +39,7 @@ import dev.lotwise.core.model.Lots
 import dev.lotwise.core.model.OrderState
 import dev.lotwise.core.model.Side
 import dev.lotwise.core.ui.LotwiseTheme
+import dev.lotwise.core.ui.assertAllIsWhole
 import kotlin.time.Instant
 import org.junit.Assert.assertEquals
 import org.junit.Rule

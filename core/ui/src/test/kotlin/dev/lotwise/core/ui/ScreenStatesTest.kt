@@ -104,7 +104,7 @@ class ScreenStatesTest {
         ).forEach {
             val text = compose.onNodeWithText(it, useUnmergedTree = true)
             text.performScrollTo().assertIsDisplayed()
-            text.assertNothingIsCutOff()
+            text.assertIsWhole()
         }
     }
 

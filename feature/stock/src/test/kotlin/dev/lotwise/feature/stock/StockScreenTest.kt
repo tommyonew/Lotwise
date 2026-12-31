@@ -37,6 +37,8 @@ import dev.lotwise.core.data.stockQuote
 import dev.lotwise.core.model.Lots
 import dev.lotwise.core.model.Price
 import dev.lotwise.core.model.Rupiah
+import dev.lotwise.core.ui.assertIsWhole
+import dev.lotwise.core.ui.textLayout
 import kotlin.time.Instant
 import kotlinx.collections.immutable.persistentListOf
 import org.junit.Assert.assertEquals

@@ -43,6 +43,7 @@ import dev.lotwise.core.model.OrderState.Partial
 import dev.lotwise.core.model.OrderState.Rejected
 import dev.lotwise.core.model.OrderState.Sending
 import dev.lotwise.core.model.Side
+import dev.lotwise.core.ui.assertAllIsWhole
 import java.util.Locale
 import java.util.TimeZone
 import kotlin.time.Instant

@@ -3,12 +3,7 @@ package dev.lotwise.feature.portfolio
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
-import androidx.compose.ui.test.performSemanticsAction
-import androidx.compose.ui.text.TextLayoutResult
-import androidx.compose.ui.unit.roundToIntRect
 import dev.lotwise.core.data.FakeMarketRepository
 import dev.lotwise.core.data.FakeOrderRepository
 import dev.lotwise.core.data.PlacedOrder
@@ -28,8 +23,6 @@ import dev.lotwise.core.ui.LotwiseTheme
 import kotlin.time.Duration
 import kotlin.time.Instant
 import kotlinx.collections.immutable.persistentListOf
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 
 val BANKA = StockCode("BANKA")
 val CACAO = StockCode("CACAO")
@@ -129,34 +122,4 @@ fun ComposeContentTestRule.showPortfolio(
             }
         }
     }
-}
-
-/** How a text is laid out, with its lines. */
-fun SemanticsNodeInteraction.textLayout(): TextLayoutResult {
-    val layouts = mutableListOf<TextLayoutResult>()
-    performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
-    return layouts.single()
-}
-
-/**
- * The text is complete and without a broken word, it fits into its element, and all of that is on
- * the screen.
- */
-fun SemanticsNodeInteraction.assertIsWhole(): SemanticsNodeInteraction {
-    val layout = textLayout()
-    val text = layout.layoutInput.text
-    val lastLine = layout.lineCount - 1
-    assertEquals("End of \"$text\"", text.length, layout.getLineEnd(lastLine, visibleEnd = true))
-    repeat(lastLine) {
-        assertEquals("Line $it of \"$text\" ends", ' ', text[layout.getLineEnd(it) - 1])
-    }
-    // Not hasVisualOverflow: for a short text with free space beside it, that is true as well.
-    val width = (0..lastLine).maxOf { layout.getLineRight(it) - layout.getLineLeft(it) }
-    val height = layout.getLineBottom(lastLine)
-    // One pixel more, because the size of an element is rounded to whole pixels.
-    assertTrue("\"$text\" is too wide", width <= layout.size.width + 1)
-    assertTrue("\"$text\" is too high", height <= layout.size.height + 1)
-    val node = fetchSemanticsNode()
-    assertEquals("On screen: \"$text\"", node.size, node.boundsInRoot.roundToIntRect().size)
-    return this
 }

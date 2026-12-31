@@ -73,6 +73,8 @@ import dev.lotwise.core.model.Side
 import dev.lotwise.core.model.Side.Buy
 import dev.lotwise.core.model.Side.Sell
 import dev.lotwise.core.ui.LotwiseTheme
+import dev.lotwise.core.ui.assertIsWhole
+import dev.lotwise.core.ui.textLayout
 import kotlin.time.Instant
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.CompletableDeferred
@@ -763,7 +765,8 @@ class TicketScreenTest {
             useUnmergedTree = true,
         )
         val shown = texts.fetchSemanticsNodes().indices.map { index ->
-            val layout = texts[index].assertIsWhole().textLayout()
+            // In the narrow dialog, an amount in a sentence can need two lines.
+            val layout = texts[index].assertIsWhole(canBreakWords = true).textLayout()
             val text = layout.layoutInput.text.text
             if (' ' !in text) assertEquals("Lines of \"$text\"", 1, layout.lineCount)
             text

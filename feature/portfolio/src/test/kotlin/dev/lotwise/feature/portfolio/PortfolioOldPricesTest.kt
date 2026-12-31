@@ -13,6 +13,7 @@ import dev.lotwise.core.model.Side
 import dev.lotwise.core.ui.LotwiseTheme
 import dev.lotwise.core.ui.PriceColors
 import dev.lotwise.core.ui.statesForTalkBack
+import dev.lotwise.core.ui.textLayout
 import kotlin.time.Instant
 import org.junit.Assert.assertEquals
 import org.junit.Rule
