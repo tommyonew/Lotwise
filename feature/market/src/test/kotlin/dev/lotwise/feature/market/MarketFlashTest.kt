@@ -3,6 +3,7 @@ package dev.lotwise.feature.market
 import androidx.compose.material3.Surface
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasScrollToIndexAction
@@ -15,6 +16,7 @@ import androidx.compose.ui.test.performScrollToIndex
 import androidx.lifecycle.SavedStateHandle
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.lotwise.core.data.FakeMarketRepository
+import dev.lotwise.core.model.StockCode
 import dev.lotwise.core.ui.LotwiseTheme
 import dev.lotwise.core.ui.PriceColors
 import org.junit.Assert.assertEquals
@@ -38,6 +40,17 @@ class MarketFlashTest {
         show(market, "AGRIX", "BANKA", "CACAO")
 
         market.setPrice("BANKA", 1_005)
+
+        assertEquals(setOf("BANKA"), rowsThatFlash("AGRIX", "BANKA", "CACAO"))
+    }
+
+    @Test
+    fun `the row of the open stock flashes on its mark`() {
+        val market = marketOf("AGRIX", "BANKA", "CACAO")
+        show(market, "AGRIX", "BANKA", "CACAO", openStock = StockCode("BANKA"))
+        compose.onNodeWithText("BANKA").assertIsSelected()
+
+        market.setPrice("BANKA", 995)
 
         assertEquals(setOf("BANKA"), rowsThatFlash("AGRIX", "BANKA", "CACAO"))
     }
@@ -85,13 +98,20 @@ class MarketFlashTest {
     }
 
     /** Shows the [codes] at 1.000 with the clock under the control of the test. */
-    private fun show(market: FakeMarketRepository, vararg codes: String, sort: String = "Code") {
+    private fun show(
+        market: FakeMarketRepository,
+        vararg codes: String,
+        sort: String = "Code",
+        openStock: StockCode? = null,
+    ) {
         codes.forEach { market.setPrice(it, 1_000) }
         val viewModel = MarketViewModel(SavedStateHandle(), market)
         compose.setContent {
             LotwiseTheme {
                 prices = LotwiseTheme.prices
-                Surface { MarketScreen(onStockClick = {}, viewModel = viewModel) }
+                Surface {
+                    MarketScreen(onStockClick = {}, openStock = openStock, viewModel = viewModel)
+                }
             }
         }
         compose.onNodeWithText(codes.first()).assertIsDisplayed()

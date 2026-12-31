@@ -78,6 +78,7 @@ fun LotwiseApp(onDropLink: (Duration) -> Unit, onLoseNextReply: () -> Unit) {
         val screenContent by rememberUpdatedState<@Composable (OpenScreen) -> Unit> { open ->
             ScreenContent(
                 open = open,
+                marketStock = stacks.marketStock,
                 isSideBySide = isSideBySide,
                 contentPadding = contentPadding,
                 onOpen = { stacks = stacks.open(it, from = open.id, isSideBySide) },

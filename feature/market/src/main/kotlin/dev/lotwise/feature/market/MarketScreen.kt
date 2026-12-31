@@ -25,19 +25,28 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.hideFromAccessibility
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.PreviewLightDark
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -58,8 +67,13 @@ import kotlinx.collections.immutable.persistentListOf
 /** In a wider row, the eye would lose the line from a name to its price. */
 private val MaxRowWidth = 640.dp
 
+/** Of the bar on the row of the open stock. It fits into the free space beside the text. */
+private val MarkWidth = 4.dp
+
 /**
  * All stocks or the watchlist with their last prices, a search and a sort.
+ *
+ * The row of the [openStock] is marked. It is the one that the user sees beside the list, if any.
  *
  * The [contentPadding] is the space that the bars of the app cover. The list scrolls behind the one
  * at the bottom.
@@ -68,12 +82,14 @@ private val MaxRowWidth = 640.dp
 fun MarketScreen(
     onStockClick: (StockCode) -> Unit,
     modifier: Modifier = Modifier,
+    openStock: StockCode? = null,
     contentPadding: PaddingValues = PaddingValues(),
     viewModel: MarketViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     MarketContent(
         state = state,
+        openStock = openStock,
         onStockClick = onStockClick,
         onStarChange = viewModel::setStar,
         onTabClick = viewModel::chooseTab,
@@ -87,6 +103,7 @@ fun MarketScreen(
 @Composable
 private fun MarketContent(
     state: MarketUiState,
+    openStock: StockCode?,
     onStockClick: (StockCode) -> Unit,
     onStarChange: (StockCode, Boolean) -> Unit,
     onTabClick: (MarketTab) -> Unit,
@@ -112,6 +129,7 @@ private fun MarketContent(
 
         is MarketUiState.Loaded -> LoadedMarket(
             state = state,
+            openStock = openStock,
             onStockClick = onStockClick,
             onStarChange = onStarChange,
             onTabClick = onTabClick,
@@ -126,6 +144,7 @@ private fun MarketContent(
 @Composable
 private fun LoadedMarket(
     state: MarketUiState.Loaded,
+    openStock: StockCode?,
     onStockClick: (StockCode) -> Unit,
     onStarChange: (StockCode, Boolean) -> Unit,
     onTabClick: (MarketTab) -> Unit,
@@ -136,6 +155,8 @@ private fun LoadedMarket(
 ) {
     val searchField = remember { TextFieldState(state.view.search) }
     FollowSearch(searchField, onSearch)
+    val focusManager = LocalFocusManager.current
+    var isTyping by remember { mutableStateOf(false) }
     val direction = LocalLayoutDirection.current
     Column(
         modifier = modifier.fillMaxSize().padding(
@@ -150,7 +171,9 @@ private fun LoadedMarket(
             searchField = searchField,
             onTabClick = onTabClick,
             onSortClick = onSortClick,
-            modifier = Modifier.widthIn(max = MaxRowWidth),
+            modifier = Modifier
+                .widthIn(max = MaxRowWidth)
+                .onFocusChanged { isTyping = it.hasFocus },
         )
         val bottom = PaddingValues(bottom = contentPadding.calculateBottomPadding())
         when {
@@ -163,7 +186,18 @@ private fun LoadedMarket(
             state.rows.isEmpty() ->
                 NoMatch(state.view, searchField::clearText, Modifier.padding(bottom))
 
-            else -> MarketList(state, onStockClick, onStarChange, bottom)
+            else -> MarketList(
+                state = state,
+                openStock = openStock,
+                onStockClick = { code ->
+                    // This closes the keyboard too. A row that was opened with a key has the focus
+                    // itself, and keeps it.
+                    if (isTyping) focusManager.clearFocus()
+                    onStockClick(code)
+                },
+                onStarChange = onStarChange,
+                contentPadding = bottom,
+            )
         }
     }
 }
@@ -198,6 +232,7 @@ private fun NoMatch(view: MarketView, onClear: () -> Unit, modifier: Modifier) {
 @Composable
 private fun MarketList(
     state: MarketUiState.Loaded,
+    openStock: StockCode?,
     onStockClick: (StockCode) -> Unit,
     onStarChange: (StockCode, Boolean) -> Unit,
     contentPadding: PaddingValues,
@@ -211,7 +246,13 @@ private fun MarketList(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         items(rows, key = { it.code.value }) { row ->
-            MarketRowItem(row, onStockClick, onStarChange, Modifier.widthIn(max = MaxRowWidth))
+            MarketRowItem(
+                row = row,
+                isOpen = row.code == openStock,
+                onStockClick = onStockClick,
+                onStarChange = onStarChange,
+                modifier = Modifier.widthIn(max = MaxRowWidth),
+            )
         }
     }
 }
@@ -219,6 +260,7 @@ private fun MarketList(
 @Composable
 private fun MarketRowItem(
     row: MarketRow,
+    isOpen: Boolean,
     onStockClick: (StockCode) -> Unit,
     onStarChange: (StockCode, Boolean) -> Unit,
     modifier: Modifier = Modifier,
@@ -232,7 +274,7 @@ private fun MarketRowItem(
         price.spoken(),
         row.change.spoken(),
     )
-    Column(modifier) {
+    Column(if (isOpen) modifier.marked() else modifier) {
         // With this space, the star itself ends where the line below ends.
         Row(
             Modifier.padding(end = spacing.extraSmall),
@@ -244,7 +286,11 @@ private fun MarketRowItem(
                     .clickable(onClickLabel = stringResource(R.string.market_open_stock)) {
                         onStockClick(row.code)
                     }
-                    .semantics { contentDescription = spoken }
+                    .semantics {
+                        contentDescription = spoken
+                        // Not false for the others: TalkBack would say "not selected" on each.
+                        if (isOpen) selected = true
+                    }
                     .padding(start = spacing.medium)
                     .padding(vertical = spacing.small),
                 horizontalArrangement = Arrangement.spacedBy(spacing.small),
@@ -308,6 +354,18 @@ private fun Star(
     }
 }
 
+/** Another background, and a bar at the start for those who do not see the colour. */
+@Composable
+private fun Modifier.marked(): Modifier {
+    val colors = MaterialTheme.colorScheme
+    return drawBehind {
+        drawRect(colors.primaryContainer)
+        val bar = Size(MarkWidth.toPx(), size.height)
+        val start = if (layoutDirection == LayoutDirection.Ltr) 0f else size.width - bar.width
+        drawRect(colors.primary, Offset(start, 0f), bar)
+    }
+}
+
 /** Without this, TalkBack reads the text once more after the sentence of its row. */
 private fun Modifier.spokenByRow() = semantics { hideFromAccessibility() }
 
@@ -327,5 +385,5 @@ private fun MarketContentPreview() = LotwiseTheme {
         row("CACAO", "Cacao Traders", last = 64, reference = 64),
     )
     val state = MarketUiState.Loaded(MarketView(), rows, isTabEmpty = false)
-    Surface { MarketContent(state, {}, { _, _ -> }, {}, {}, {}) }
+    Surface { MarketContent(state, StockCode("BANKA"), {}, { _, _ -> }, {}, {}, {}) }
 }

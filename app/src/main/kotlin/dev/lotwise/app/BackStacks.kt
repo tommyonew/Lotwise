@@ -58,6 +58,10 @@ data class BackStacks(
     /** The screen on top is the last one, and "back" goes from there to the first one. */
     val path: List<OpenScreen> get() = visited.flatMap { tab -> screens.filter { it.tab == tab } }
 
+    /** The stock that is open in Market, also below a ticket or while another tab is open. */
+    val marketStock: Screen.Stock?
+        get() = screens.find { it.isMarketStock }?.screen as Screen.Stock?
+
     /** A tap on a tab: shows it as it was left, or the first screen of the one that is open. */
     fun choose(tab: AppTab): BackStacks = if (tab == this.tab) toFirst(tab) else show(tab)
 

@@ -30,6 +30,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.v2.runAndroidComposeUiTest
@@ -51,6 +52,7 @@ import kotlin.time.Duration.Companion.minutes
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.job
 import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.shadows.ShadowDialog
@@ -86,6 +88,16 @@ fun AppTest.openStock(code: String) = row(code).performClick()
 /** The name above an open stock. A row of the list is no heading, but a ticket has the same one. */
 fun AppTest.stock(code: String) =
     onNode(hasText(code) and isHeading() and !hasAnyAncestor(isDialog()))
+
+/** In the list of the market, the rows of these stocks are selected, and no other one is. */
+fun AppTest.assertMarked(vararg codes: String) {
+    val rows = onAllNodes(isSelected() and hasContentDescription(" rupiah, ", substring = true))
+        .fetchSemanticsNodes()
+    assertEquals(
+        codes.toList(),
+        rows.map { it.config[SemanticsProperties.ContentDescription].first().substringBefore(",") },
+    )
+}
 
 /** Goes to the window on top, as Android does it. */
 fun AppTest.back() = runOnUiThread {
@@ -191,16 +203,19 @@ fun endTheApp() = runTest {
     app.closeDatabase()
 }
 
-/** The composable functions of :app that run during the [block]. The Compose compiler names them. */
+/**
+ * The composable functions that run during the [block], and whose name with its package has this
+ * [start]. The Compose compiler names them.
+ */
 @OptIn(InternalComposeTracingApi::class)
-fun runsOfTheShell(block: () -> Unit): List<String> {
+fun runsOf(start: String, block: () -> Unit): List<String> {
     val runs = mutableListOf<String>()
     Composer.setTracer(
         object : CompositionTracer {
             override fun isTraceInProgress() = true
 
             override fun traceEventStart(key: Int, dirty1: Int, dirty2: Int, info: String) {
-                if (info.startsWith("dev.lotwise.app.")) runs += info
+                if (info.startsWith(start)) runs += info
             }
 
             override fun traceEventEnd() = Unit

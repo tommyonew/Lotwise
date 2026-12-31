@@ -31,6 +31,7 @@ import kotlin.time.Duration
 @Composable
 internal fun ScreenContent(
     open: OpenScreen,
+    marketStock: Screen.Stock?,
     isSideBySide: Boolean,
     contentPadding: PaddingValues,
     onOpen: (Screen) -> Unit,
@@ -44,6 +45,8 @@ internal fun ScreenContent(
         Screen.First -> when (open.tab) {
             AppTab.Market -> MarketScreen(
                 onStockClick = onStockClick,
+                // Otherwise the row would light up while the list goes away for its stock.
+                openStock = marketStock?.takeIf { isSideBySide }?.let { StockCode(it.code) },
                 // Side by side, the list is between the rail and the stock.
                 contentPadding = if (isSideBySide) contentPadding.vertical() else contentPadding,
             )

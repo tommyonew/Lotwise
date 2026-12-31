@@ -211,6 +211,55 @@ abstract class AppShellCases {
     }
 
     @Test
+    fun `the list marks the stock that is open beside it`() = appTest(SMALLEST_WIDE) {
+        setPosition()
+        assertMarked()
+        for (code in listOf("AMBRV", "BRMVK")) {
+            openStock(code)
+            assertMarked(code)
+        }
+        onNodeWithText("Buy").performClick()
+        assertMarked("BRMVK")
+        back()
+
+        tab("Portfolio").performClick()
+        openStock("AMBRV")
+        tab("Market").performClick()
+        assertMarked("BRMVK")
+        back()
+        assertMarked()
+    }
+
+    @Test
+    fun `a list that goes away for its stock does not mark it`() = appTest(SMALLEST_WIDE) {
+        val window = TestWindow(width = 840.dp)
+        runOnUiThread { activity!!.showAppIn(window) }
+        openStock("AMBRV")
+        assertMarked("AMBRV")
+
+        window.width = 839.dp
+        back()
+        stock("AMBRV").assertDoesNotExist()
+        mainClock.autoAdvance = false
+        openStock("AMBRV")
+        repeat(3) { mainClock.advanceTimeByFrame() }
+        stock("AMBRV").assertExists()
+        row("AMBRV").assertExists()
+        assertMarked()
+    }
+
+    @Test
+    fun `another stock composes only two rows of the list again`() = appTest(SMALLEST_WIDE) {
+        openStock("AMBRV")
+        waitForIdle()
+        val runs = runsOf("dev.lotwise.feature.market.MarketRowItem ") {
+            openStock("BRMVK")
+            waitForIdle()
+        }
+        assertEquals("$runs", 2, runs.size)
+    }
+
+    @Test
     fun `a ticket lies over both sides, and back closes only the ticket`() =
         appTest(SMALLEST_WIDE) {
             // The two sides are newer now than what handles back for a ticket.
@@ -333,7 +382,7 @@ abstract class AppShellCases {
 
     @Test
     fun `a new price does not compose the shell again`() = appTest(PHONE) {
-        val runs = runsOfTheShell {
+        val runs = runsOf("dev.lotwise.app.") {
             fakeMarket.setQuote(AMBRV, stockQuote(1_080, reference = 1_070))
             waitForIdle()
         }
