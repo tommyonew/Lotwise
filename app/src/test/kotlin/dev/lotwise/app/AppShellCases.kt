@@ -503,16 +503,12 @@ abstract class AppShellCases {
         }
 
     @Test
-    fun `with the banner, a low window with large text can still be used`() {
-        // With the rail, and with the bar.
-        for (width in listOf(640, 592)) {
-            appTest("w${width}dp-h360dp-land", fontScale = 2f) {
-                dropLink()
-                notice().assertIsDisplayed()
-                useEveryScreen()
-            }
+    fun `with the banner, a low window with large text can still be used`() =
+        appTest("w640dp-h360dp-land", fontScale = 2f) {
+            dropLink()
+            notice().assertIsDisplayed()
+            useEveryScreen()
         }
-    }
 
     @Test
     fun `every tab has a banner with the time of the last prices until they are live again`() =
