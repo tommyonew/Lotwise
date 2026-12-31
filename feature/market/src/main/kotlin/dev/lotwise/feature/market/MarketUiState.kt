@@ -16,7 +16,8 @@ internal sealed interface MarketUiState {
 
     /**
      * The [rows] are what is left of the tab after the search, in their order. With [isTabEmpty],
-     * there is no stock in the tab at all, whatever the search is.
+     * there is no stock in the tab at all, whatever the search is. With [isStale], the link is down,
+     * and the prices are the last ones from before.
      */
     data class Loaded(
         val view: MarketView,

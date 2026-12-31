@@ -96,7 +96,7 @@ class MarketViewModel @Inject constructor(
             quotes == null && latest.downSince != null -> MarketUiState.NoConnection
             quotes == null || watchlist == null -> MarketUiState.Loading
             quotes.isEmpty() -> MarketUiState.NoStocks
-            else -> loaded(quotes, watchlist, view)
+            else -> loaded(quotes, watchlist, view, isStale = latest.downSince != null)
         }
     }
 
@@ -104,6 +104,7 @@ class MarketViewModel @Inject constructor(
         quotes: Map<StockCode, StockQuote>,
         watchlist: Set<StockCode>,
         view: MarketView,
+        isStale: Boolean,
     ): MarketUiState.Loaded {
         val inTab = stocks.mapNotNull { stock ->
             quotes[stock.code]?.let { ListedStock(stock, it, stock.code in watchlist) }
@@ -117,6 +118,7 @@ class MarketViewModel @Inject constructor(
                 .map { it.toRow() }
                 .toImmutableList(),
             isTabEmpty = inTab.isEmpty(),
+            isStale = isStale,
         )
     }
 
