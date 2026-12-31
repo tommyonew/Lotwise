@@ -17,7 +17,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
-import androidx.compose.material3.Button
 import androidx.compose.material3.DividerDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -50,7 +49,6 @@ import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
@@ -60,6 +58,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.lotwise.core.model.Price
 import dev.lotwise.core.model.StockCode
 import dev.lotwise.core.ui.ChangeText
+import dev.lotwise.core.ui.EmptyMessage
 import dev.lotwise.core.ui.EmptyState
 import dev.lotwise.core.ui.ErrorState
 import dev.lotwise.core.ui.LoadingState
@@ -228,48 +227,27 @@ private fun FollowSearch(field: TextFieldState, onSearch: (String) -> Unit) {
     }
 }
 
-/**
- * What is there in place of the rows. It looks like EmptyState of :core:ui, which scrolls by itself, so
- * it does not belong in a list.
- */
+/** What is there in place of the rows. */
 @Composable
 private fun NoRows(state: MarketUiState.Loaded, onClearSearch: () -> Unit, modifier: Modifier) {
-    val spacing = LotwiseTheme.spacing
-    val (title, message) = when {
-        state.isTabEmpty ->
-            R.string.market_watchlist_empty_title to R.string.market_watchlist_empty_message
-
-        state.view.tab == MarketTab.All ->
-            R.string.market_no_match_title to R.string.market_no_match_message
-
-        else -> R.string.market_no_match_title to R.string.market_no_match_in_watchlist_message
-    }
-    Column(
-        modifier = modifier.fillMaxWidth().padding(spacing.large),
-        verticalArrangement = Arrangement.spacedBy(spacing.large, Alignment.CenterVertically),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Column(
-            modifier = Modifier.semantics(mergeDescendants = true) {},
-            verticalArrangement = Arrangement.spacedBy(spacing.small),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Text(
-                text = stringResource(title),
-                textAlign = TextAlign.Center,
-                style = MaterialTheme.typography.titleLarge,
-            )
-            Text(
-                text = stringResource(message, state.view.search.trim()),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-            )
+    if (state.isTabEmpty) {
+        EmptyMessage(
+            title = stringResource(R.string.market_watchlist_empty_title),
+            message = stringResource(R.string.market_watchlist_empty_message),
+            modifier = modifier,
+        )
+    } else {
+        val message = when (state.view.tab) {
+            MarketTab.All -> R.string.market_no_match_message
+            MarketTab.Watchlist -> R.string.market_no_match_in_watchlist_message
         }
-        if (!state.isTabEmpty) {
-            Button(onClearSearch) {
-                Text(stringResource(R.string.market_clear_search), textAlign = TextAlign.Center)
-            }
-        }
+        EmptyMessage(
+            title = stringResource(R.string.market_no_match_title),
+            message = stringResource(message, state.view.search.trim()),
+            modifier = modifier,
+            actionLabel = stringResource(R.string.market_clear_search),
+            onAction = onClearSearch,
+        )
     }
 }
 
@@ -294,7 +272,9 @@ private fun MarketList(
     ) {
         if (rows.isEmpty()) {
             // In the list, so that it scrolls together with the controls where these do.
-            item(key = "no rows") { NoRows(state, onClearSearch, Modifier.fillSpaceBelow(place)) }
+            item(key = "no rows") {
+                NoRows(state, onClearSearch, Modifier.fillMaxWidth().fillSpaceBelow(place))
+            }
         }
         items(rows, key = { it.code.value }) { row ->
             MarketRowItem(

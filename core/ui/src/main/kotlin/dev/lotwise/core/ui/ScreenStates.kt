@@ -25,7 +25,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 
 // What a whole screen shows instead of its content. Each state fills the space that it gets and
-// scrolls when a large text needs more, so it does not belong inside another scrolling element.
+// scrolls when a large text needs more, so it does not belong inside another scrolling element. There,
+// EmptyMessage takes the place of EmptyState.
 
 @Composable
 fun LoadingState(modifier: Modifier = Modifier) {
@@ -47,8 +48,18 @@ fun EmptyState(
     modifier: Modifier = Modifier,
     actionLabel: String? = null,
     onAction: () -> Unit = {},
+) = EmptyMessage(title, message, modifier.fillAndScroll(), actionLabel, onAction)
+
+/** What [EmptyState] shows, only as high as it needs and without a scroll of its own, for a list. */
+@Composable
+fun EmptyMessage(
+    title: String,
+    message: String,
+    modifier: Modifier = Modifier,
+    actionLabel: String? = null,
+    onAction: () -> Unit = {},
 ) {
-    CenteredColumn(modifier) {
+    SpacedColumn(modifier) {
         Message(title, message, Modifier.semantics(mergeDescendants = true) {})
         ActionButton(actionLabel, onAction)
     }
@@ -73,12 +84,16 @@ fun ErrorState(
 }
 
 @Composable
-private fun CenteredColumn(modifier: Modifier, content: @Composable ColumnScope.() -> Unit) {
+private fun CenteredColumn(modifier: Modifier, content: @Composable ColumnScope.() -> Unit) =
+    SpacedColumn(modifier.fillAndScroll(), content)
+
+@Composable
+private fun Modifier.fillAndScroll() = fillMaxSize().verticalScroll(rememberScrollState())
+
+@Composable
+private fun SpacedColumn(modifier: Modifier, content: @Composable ColumnScope.() -> Unit) {
     Column(
-        modifier = modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(LotwiseTheme.spacing.large),
+        modifier = modifier.padding(LotwiseTheme.spacing.large),
         verticalArrangement =
             Arrangement.spacedBy(LotwiseTheme.spacing.large, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally,
