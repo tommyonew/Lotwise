@@ -8,6 +8,12 @@ It is written in Kotlin with Jetpack Compose. The interesting part is what a tra
 
 **Status: in progress.** You can browse the market, open a stock, place, change and cancel orders, and see your portfolio. [What is not finished](#what-is-not-finished) lists the rest.
 
+## Video
+
+<a href="docs/video/lotwise-60s.mp4"><img src="docs/video/lotwise-60s.png" width="240" alt="Play the video. The stock page without a connection: a banner says from when the prices are"></a>
+
+[One minute](docs/video/lotwise-60s.mp4), without sound: a buy and its fill, a lost connection and the recovery, and a sell order whose reply gets lost. It was recorded on an Android 16 emulator in one take.
+
 ## Screenshots
 
 <table>

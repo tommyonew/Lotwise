@@ -174,5 +174,5 @@ How to read a slice:
 ## For you
 
 - [ ] **H2 [human] Measure on a real phone.** After: S33. Run the benchmark on a release build and give the numbers and the phone's name to S34.
-- [ ] **H3 [human] Record a 60-second video.** After: S32. Show a buy, a fill, a lost connection and the recovery.
+- [x] **H3 [human] Record a 60-second video.** After: S32. Show a buy, a fill, a lost connection and the recovery.
 - [ ] **H4 [human] Publish.** After: S34. Read the whole repo once for anything that belongs to an employer (D-01), choose a licence, then push it to GitHub. CI from S02 runs for the first time then, so check that it passes.
